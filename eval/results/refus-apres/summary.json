@@ -1,0 +1,160 @@
+{
+  "questions": 36,
+  "with_answer": 0,
+  "without_answer": 36,
+  "recall@1": null,
+  "recall@3": null,
+  "recall@8": null,
+  "file_recall@8": null,
+  "mrr": 0.0,
+  "answered_correct": null,
+  "answered_any": null,
+  "wrong_refusal": null,
+  "value_wrong_when_answered": null,
+  "citation_precision_strict": null,
+  "citation_precision_support": null,
+  "answers_citing_expected": null,
+  "correct_refusal": 86.1,
+  "hallucinated_on_no_answer": 13.9,
+  "unverified_draft_on_no_answer": 5.6,
+  "traps_passed": 63.6,
+  "traps_fallen": 4,
+  "latency_ms": {
+    "median": 11610,
+    "p95": 21157,
+    "max": 25031,
+    "first": 21157
+  },
+  "stages_ms": {
+    "retrievalMs": {
+      "median": 96,
+      "p95": 149,
+      "n": 36
+    },
+    "rankMs": {
+      "median": 1056,
+      "p95": 1509,
+      "n": 36
+    },
+    "writerMs": {
+      "median": 3512,
+      "p95": 5615,
+      "n": 21
+    },
+    "verifyMs": {
+      "median": 94,
+      "p95": 139,
+      "n": 14
+    },
+    "judgeMs": {
+      "median": 0,
+      "p95": 1335,
+      "n": 16
+    }
+  },
+  "verdicts": {
+    "refus correct": 31,
+    "réponse inventée": 5
+  },
+  "modes": {
+    "missing": 27,
+    "extracts": 4,
+    "answer": 5
+  },
+  "groups": {
+    "domain": {
+      "admin": {
+        "n": 6,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 83.3
+      },
+      "boulot": {
+        "n": 6,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 83.3
+      },
+      "divers": {
+        "n": 3,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 100.0
+      },
+      "santé": {
+        "n": 8,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 75.0
+      },
+      "travaux": {
+        "n": 7,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 100.0
+      },
+      "voyages": {
+        "n": 6,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 83.3
+      }
+    },
+    "lang": {
+      "en": {
+        "n": 7,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 85.7
+      },
+      "fr": {
+        "n": 29,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 86.2
+      }
+    },
+    "kind": {
+      "refusal": {
+        "n": 25,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 96.0
+      },
+      "trap": {
+        "n": 11,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 63.6
+      }
+    },
+    "source_type": {}
+  },
+  "setup": {
+    "packs": [
+      "search",
+      "rank",
+      "verify",
+      "entities",
+      "writer"
+    ],
+    "writer": "writer",
+    "files": 53,
+    "chunks": 170,
+    "errors": [],
+    "importMs": 110,
+    "extractMs": 2024,
+    "indexMs": 15078,
+    "os": "linux"
+  }
+}

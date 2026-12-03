@@ -1,0 +1,6 @@
+ORION - priorités T2
+1. Relances auto (J+7, J+15, J+30)
+2. Export SEPA hebdo Brekker
+3. Factur-X / e-invoicing sept. 2026
+4. Tableau de bord MRR
+Hors périmètre : multi-devises CHF

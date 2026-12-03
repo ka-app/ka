@@ -1,0 +1,12 @@
+SERVICE AGREEMENT — SUMMARY OF KEY TERMS
+Between Halvane SAS (Nantes, France) and Brekker GmbH (Hamburg, Germany)
+Signed on 2 March 2026
+
+Term: 24 months from go-live, renewable for 12-month periods.
+Service availability (SLA): 99.5% monthly uptime, excluding scheduled maintenance announced 72 hours in advance.
+Service credits: 2% of the monthly fee for each 0.1% below the SLA, capped at 20%.
+Support: business hours 8:00–18:00 CET, critical incidents acknowledged within 1 hour.
+Monthly fee: EUR 4,800 excluding VAT during the pilot, EUR 7,200 after general availability.
+Data location: all customer data hosted in the European Union (Frankfurt region).
+Termination: 90 days written notice.
+Governing law: French law, courts of Nantes.

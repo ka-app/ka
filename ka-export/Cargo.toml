@@ -1,0 +1,17 @@
+[package]
+name = "ka-export"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+hex = "0.4"
+rusqlite = { version = "=0.43.0", features = ["bundled-sqlcipher-vendored-openssl"] }
+rpassword = "7"
+serde_json = "1"
+tempfile = "3"
+zeroize = "1"
+fs2 = "0.4"
+

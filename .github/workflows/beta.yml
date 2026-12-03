@@ -1,0 +1,298 @@
+# Ka installers: Windows x64 and macOS Apple Silicon, with size and memory measurements.
+# On a beta-* tag, the installers are published as a release in ka-app/downloads.
+name: Bêta
+
+on:
+  workflow_dispatch:
+    inputs:
+      measure:
+        description: "Mesurer la mémoire des modèles (télécharge environ 5 Go)"
+        type: boolean
+        default: true
+      virustotal:
+        description: "Envoyer les installeurs à VirusTotal (secret VT_API_KEY requis)"
+        type: boolean
+        default: false
+  push:
+    tags: ["beta-*"]
+  pull_request:
+    paths:
+      - ".github/workflows/beta.yml"
+      - "tools/beta_config.mjs"
+      - "tools/measure_ram.py"
+
+concurrency:
+  group: beta-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  GITHUB_TOKEN: ${{ github.token }}
+  MEASURE: ${{ github.event_name != 'workflow_dispatch' || inputs.measure }}
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: astral-sh/setup-uv@v6
+      - name: Dépendances
+        run: npm ci
+      - name: Moteur local (PyInstaller)
+        shell: pwsh
+        run: ./tools/build_worker.ps1
+      - name: Moteurs llama.cpp (processeur et Vulkan), OCR, licences
+        shell: pwsh
+        run: |
+          # requirements.txt est installé sans dépendances : on complète ce dont les scripts de préparation ont besoin.
+          uv pip install --python .build/venv/Scripts/python.exe requests psutil
+          .build/venv/Scripts/python.exe tools/prepare_resources.py --vulkan
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .build/venv/Scripts/python.exe tools/notices.py
+      - name: Secrets facultatifs
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          COFFRE_UPDATE_PUBKEY: ${{ vars.COFFRE_UPDATE_PUBKEY }}
+          COFFRE_UPDATE_URL: ${{ vars.COFFRE_UPDATE_URL }}
+          WINDOWS_SIGN_COMMAND: ${{ vars.WINDOWS_SIGN_COMMAND }}
+        run: |
+          # Une variable vide ferait échouer Tauri : on n'exporte que celles qui existent.
+          for k in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD COFFRE_UPDATE_PUBKEY COFFRE_UPDATE_URL WINDOWS_SIGN_COMMAND; do
+            v="${!k}"
+            if [ -n "$v" ]; then
+              { echo "$k<<__FIN__"; echo "$v"; echo "__FIN__"; } >> "$GITHUB_ENV"
+            fi
+          done
+      - name: Construction de l'installeur
+        shell: pwsh
+        run: |
+          node tools/beta_config.mjs
+          npx tauri build --config .build/beta.json
+      - name: Taille
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          $res = (Get-ChildItem -Recurse -File src-tauri/resources | Measure-Object Length -Sum).Sum
+          $parts = Get-ChildItem src-tauri/resources -Directory | ForEach-Object {
+            [ordered]@{ name = $_.Name; mib = [math]::Round(((Get-ChildItem -Recurse -File $_.FullName | Measure-Object Length -Sum).Sum) / 1MB) }
+          }
+          $report = [ordered]@{
+            installer = $setup.Name
+            installerMib = [math]::Round($setup.Length / 1MB, 1)
+            resourcesMib = [math]::Round($res / 1MB)
+            parts = $parts
+            signed = (Get-AuthenticodeSignature $setup.FullName).Status.ToString()
+          }
+          New-Item -ItemType Directory -Force .build/report | Out-Null
+          $report | ConvertTo-Json -Depth 4 | Set-Content .build/report/windows-size.json
+          Get-Content .build/report/windows-size.json
+      - name: Installation silencieuse et mesure de la mémoire
+        if: env.MEASURE == 'true'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/S'
+          # Le nom du dossier suit productName (Ka).
+          $app = Get-ChildItem -Recurse "$env:LOCALAPPDATA\Ka" -Filter ka.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$app) { $app = Get-ChildItem -Recurse "$env:LOCALAPPDATA\Programs" -Filter ka.exe -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          uv pip install --python .build/venv/Scripts/python.exe psutil
+          $appArg = @()
+          if ($app) { $appArg = @('--app', $app.FullName) } else { Write-Warning "ka.exe introuvable après installation" }
+          .build/venv/Scripts/python.exe tools/measure_ram.py --resources src-tauri/resources --models .build/models --writers writer,gemma --out .build/report/windows-ram.json @appArg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ka-beta-windows-x64
+          retention-days: 30
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-windows
+          path: .build/report/
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS Apple Silicon
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: astral-sh/setup-uv@v6
+      - name: Secrets facultatifs
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          COFFRE_UPDATE_PUBKEY: ${{ vars.COFFRE_UPDATE_PUBKEY }}
+          COFFRE_UPDATE_URL: ${{ vars.COFFRE_UPDATE_URL }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for k in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD COFFRE_UPDATE_PUBKEY COFFRE_UPDATE_URL APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            v="${!k}"
+            if [ -n "$v" ]; then
+              { echo "$k<<__FIN__"; echo "$v"; echo "__FIN__"; } >> "$GITHUB_ENV"
+            fi
+          done
+      - name: Construction du DMG
+        run: |
+          node tools/beta_config.mjs
+          COFFRE_EXTRA_CONFIG=.build/beta.json bash tools/build_macos.sh
+      - name: Taille
+        run: |
+          mkdir -p .build/report
+          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -1)
+          app=$(ls -d src-tauri/target/release/bundle/macos/*.app | head -1)
+          lipo -archs "$app/Contents/MacOS/ka"
+          codesign -dv "$app" 2>&1 | head -5 || true
+          python3 - "$dmg" "$app" <<'PY'
+          import json, os, pathlib, sys
+          dmg, app = map(pathlib.Path, sys.argv[1:])
+          size = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file() and not f.is_symlink())
+          res = pathlib.Path("src-tauri/resources")
+          report = {"installer": dmg.name, "installerMib": round(dmg.stat().st_size / 2**20, 1),
+                    "appMib": round(size(app) / 2**20), "resourcesMib": round(size(res) / 2**20),
+                    "parts": [{"name": d.name, "mib": round(size(d) / 2**20)} for d in sorted(res.iterdir()) if d.is_dir()]}
+          pathlib.Path(".build/report/macos-size.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps(report, indent=2))
+          PY
+      - name: Mesure de la mémoire
+        if: env.MEASURE == 'true'
+        run: |
+          uv pip install --python .build/venv/bin/python psutil
+          .build/venv/bin/python tools/measure_ram.py --resources src-tauri/resources --models .build/models \
+            --writers writer,gemma --out .build/report/macos-ram.json \
+            --app "$(ls -d src-tauri/target/release/bundle/macos/*.app | head -1)/Contents/MacOS/ka"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ka-beta-macos-arm64
+          retention-days: 30
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-macos
+          path: .build/report/
+          if-no-files-found: ignore
+
+  report:
+    name: Rapport
+    needs: [windows, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          merge-multiple: true
+          path: report
+      - name: Résumé
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOWS: ${{ needs.windows.result }}
+          MACOS: ${{ needs.macos.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 tools/beta_report.py report > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Un seul commentaire par PR, mis à jour à chaque run.
+            repo="${{ github.repository }}"
+            id=$(gh api "repos/$repo/issues/${{ github.event.pull_request.number }}/comments?per_page=100" \
+              --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## Bêta Ka")))][0].id // empty')
+            if [ -n "$id" ]; then
+              gh api -X PATCH "repos/$repo/issues/comments/$id" -F body=@report.md > /dev/null
+            else
+              gh api "repos/$repo/issues/${{ github.event.pull_request.number }}/comments" -F body=@report.md > /dev/null
+            fi
+          fi
+
+  empreintes:
+    name: Empreintes et VirusTotal
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ka-beta-*
+          path: installeurs
+      - name: SHA-256, et scan VirusTotal si demandé
+        env:
+          # Le scan n'a lieu que si on le coche au lancement manuel (ou sur un tag beta-*) et que le secret existe.
+          VT_API_KEY: ${{ (github.event_name == 'push' || inputs.virustotal) && secrets.VT_API_KEY || '' }}
+          RELEASE_URL_BASE: ${{ startsWith(github.ref, 'refs/tags/beta-') && format('https://github.com/{0}/releases/download/{1}', vars.DOWNLOADS_REPO || 'ka-app/downloads', github.ref_name) || '' }}
+        run: |
+          python3 tools/beta_checksums.py installeurs empreintes
+          cat empreintes/resume.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ka-beta-empreintes
+          retention-days: 30
+          path: empreintes/
+      # Sur un tag beta-* seulement : publie les installeurs (jamais le code) dans le dépôt public des téléchargements.
+      # Il faut le secret DOWNLOADS_TOKEN : jeton à accès fin, dépôt ka-app/downloads, permission Contents en écriture.
+      - name: Release publique des installeurs
+        if: startsWith(github.ref, 'refs/tags/beta-')
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          REPO: ${{ vars.DOWNLOADS_REPO || 'ka-app/downloads' }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "Pas de secret DOWNLOADS_TOKEN : rien n'est publié." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          version="${TAG#beta-}"
+          {
+            echo "Ka beta ${version}. Free during the beta."
+            echo
+            echo "Download page, with help for the first launch: https://ka-app.github.io/download.html"
+            echo
+            echo "SHA-256:"
+            echo
+            echo '```'
+            cat empreintes/SHA256SUMS.txt
+            echo '```'
+            jq -r '.files[] | select(.virustotal) | "- VirusTotal, \(.file): \(.virustotal)"' empreintes/downloads.json
+          } > notes.md
+          find installeurs -type f \( -name '*.exe' -o -name '*.dmg' \) -print0 | xargs -0 \
+            gh release create "$TAG" --repo "$REPO" --prerelease --title "Ka beta ${version}" --notes-file notes.md \
+            empreintes/SHA256SUMS.txt empreintes/downloads.json
+          echo "Release publiée : https://github.com/$REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

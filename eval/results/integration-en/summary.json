@@ -1,0 +1,184 @@
+{
+  "questions": 24,
+  "with_answer": 17,
+  "without_answer": 7,
+  "recall@1": 52.9,
+  "recall@3": 76.5,
+  "recall@8": 94.1,
+  "file_recall@8": 100.0,
+  "mrr": 0.671,
+  "answered_correct": 47.1,
+  "answered_any": 47.1,
+  "wrong_refusal": 52.9,
+  "value_wrong_when_answered": 0.0,
+  "citation_precision_strict": 100.0,
+  "citation_precision_support": 100.0,
+  "answers_citing_expected": 100.0,
+  "correct_refusal": 85.7,
+  "hallucinated_on_no_answer": 14.3,
+  "unverified_draft_on_no_answer": 14.3,
+  "traps_passed": 50.0,
+  "traps_fallen": 1,
+  "latency_ms": {
+    "median": 9956,
+    "p95": 20762,
+    "max": 23847,
+    "first": 22550
+  },
+  "stages_ms": {
+    "retrievalMs": {
+      "median": 95,
+      "p95": 114,
+      "n": 24
+    },
+    "rankMs": {
+      "median": 898,
+      "p95": 1163,
+      "n": 24
+    },
+    "writerMs": {
+      "median": 3231,
+      "p95": 4576,
+      "n": 16
+    },
+    "verifyMs": {
+      "median": 77,
+      "p95": 203,
+      "n": 15
+    },
+    "judgeMs": {
+      "median": 767,
+      "p95": 1728,
+      "n": 15
+    }
+  },
+  "verdicts": {
+    "refus à tort": 9,
+    "juste": 8,
+    "refus correct": 6,
+    "réponse inventée": 1
+  },
+  "modes": {
+    "missing": 12,
+    "answer": 9,
+    "extracts": 3
+  },
+  "groups": {
+    "domain": {
+      "admin": {
+        "n": 3,
+        "recall8": 100.0,
+        "correct": 50.0,
+        "wrong_refusal": 50.0,
+        "correct_refusal": 100.0
+      },
+      "boulot": {
+        "n": 9,
+        "recall8": 100.0,
+        "correct": 71.4,
+        "wrong_refusal": 28.6,
+        "correct_refusal": 50.0
+      },
+      "santé": {
+        "n": 3,
+        "recall8": 100.0,
+        "correct": 0.0,
+        "wrong_refusal": 100.0,
+        "correct_refusal": 100.0
+      },
+      "travaux": {
+        "n": 3,
+        "recall8": 50.0,
+        "correct": 0.0,
+        "wrong_refusal": 100.0,
+        "correct_refusal": 100.0
+      },
+      "voyages": {
+        "n": 6,
+        "recall8": 100.0,
+        "correct": 50.0,
+        "wrong_refusal": 50.0,
+        "correct_refusal": 100.0
+      }
+    },
+    "lang": {
+      "en": {
+        "n": 24,
+        "recall8": 94.1,
+        "correct": 47.1,
+        "wrong_refusal": 52.9,
+        "correct_refusal": 85.7
+      }
+    },
+    "kind": {
+      "answer": {
+        "n": 17,
+        "recall8": 94.1,
+        "correct": 47.1,
+        "wrong_refusal": 52.9,
+        "correct_refusal": null
+      },
+      "refusal": {
+        "n": 5,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 100.0
+      },
+      "trap": {
+        "n": 2,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 50.0
+      }
+    },
+    "source_type": {
+      "PDF": {
+        "n": 3,
+        "recall8": 100.0,
+        "correct": 33.3,
+        "wrong_refusal": 66.7,
+        "correct_refusal": null
+      },
+      "courriel": {
+        "n": 8,
+        "recall8": 87.5,
+        "correct": 50.0,
+        "wrong_refusal": 50.0,
+        "correct_refusal": null
+      },
+      "note": {
+        "n": 6,
+        "recall8": 100.0,
+        "correct": 50.0,
+        "wrong_refusal": 50.0,
+        "correct_refusal": null
+      },
+      "photo (OCR)": {
+        "n": 1,
+        "recall8": 100.0,
+        "correct": 100.0,
+        "wrong_refusal": 0.0,
+        "correct_refusal": null
+      }
+    }
+  },
+  "setup": {
+    "packs": [
+      "search",
+      "rank",
+      "verify",
+      "entities",
+      "writer"
+    ],
+    "writer": "writer",
+    "files": 53,
+    "chunks": 170,
+    "errors": [],
+    "importMs": 130,
+    "extractMs": 2139,
+    "indexMs": 15572,
+    "os": "linux"
+  }
+}

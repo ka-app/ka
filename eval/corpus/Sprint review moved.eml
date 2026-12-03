@@ -1,0 +1,19 @@
+Date: Tue, 3 Mar 2026 11:48:02 +0000
+From: Priya Natarajan <priya.natarajan@halvane.example>
+To: Camille Morel <camille.morel@halvane.example>
+Cc: Thomas Breval <thomas.breval@halvane.example>
+Subject: Sprint review moved
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hi Camille,
+
+Quick heads-up: the Orion sprint review is moved to Thursday 5 March at 2pm GMT (3pm Paris time), because the London office is closed on Friday.
+
+Also, good news: finance approved two additional backend engineers for the London team, starting in April.
+
+One open point: Brekker asked whether we could raise their API rate limit. Current limit is 600 requests per minute; they would like 1,500. I said we would answer after the review.
+
+Cheers,
+Priya

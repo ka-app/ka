@@ -1,0 +1,156 @@
+{
+  "search": {
+    "title": "Recherche sémantique",
+    "repo": "onnx-community/harrier-oss-v1-270m-ONNX",
+    "revision": "d59c919d0159aea2c19ed7d04288fcdd048d0f9c",
+    "license": "mit",
+    "files": [
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/harrier-oss-v1-270m-ONNX/resolve/d59c919d0159aea2c19ed7d04288fcdd048d0f9c/tokenizer.json",
+        "size": 20323311,
+        "sha256": "ec95be298bea26f90370854faa650744c9fb0a04ca5e5ff95dd3913393ac5e45"
+      },
+      {
+        "name": "onnx/model_quantized.onnx",
+        "url": "https://huggingface.co/onnx-community/harrier-oss-v1-270m-ONNX/resolve/d59c919d0159aea2c19ed7d04288fcdd048d0f9c/onnx/model_quantized.onnx",
+        "size": 243493,
+        "sha256": "44fe93efec64ac3446703403634fd8410c7dabf3814bf00dc0825f1e2dde75c0"
+      },
+      {
+        "name": "onnx/model_quantized.onnx_data",
+        "url": "https://huggingface.co/onnx-community/harrier-oss-v1-270m-ONNX/resolve/d59c919d0159aea2c19ed7d04288fcdd048d0f9c/onnx/model_quantized.onnx_data",
+        "size": 343702016,
+        "sha256": "a81e3db98eaedd77deafe07d7c3c03b254b7e012790a7a1774295aff03d4fbdf"
+      }
+    ]
+  },
+  "rank": {
+    "title": "Classement des sources",
+    "repo": "onnx-community/bge-reranker-v2-m3-ONNX",
+    "revision": "6f5ff65298512715a1e669753bc754d2bc8f367b",
+    "license": "voir fiche",
+    "files": [
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/6f5ff65298512715a1e669753bc754d2bc8f367b/tokenizer.json",
+        "size": 17082900,
+        "sha256": "8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3"
+      },
+      {
+        "name": "onnx/model_quantized.onnx",
+        "url": "https://huggingface.co/onnx-community/bge-reranker-v2-m3-ONNX/resolve/6f5ff65298512715a1e669753bc754d2bc8f367b/onnx/model_quantized.onnx",
+        "size": 570727094,
+        "sha256": "912fc1215c2dbff6499700534bd8d31253af01573861abbfc43afd1fab6cce5d"
+      }
+    ]
+  },
+  "verify": {
+    "title": "Vérification des phrases",
+    "repo": "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
+    "revision": "8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c",
+    "license": "mit",
+    "files": [
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli/resolve/8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c/tokenizer.json",
+        "size": 16331396,
+        "sha256": "3aca3ce69a0a35aeb144a52c4f1d41c4246b8785f8f398315cc8fb6b24057810"
+      },
+      {
+        "name": "config.json",
+        "url": "https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli/resolve/8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c/config.json",
+        "size": 1066,
+        "sha256": "4e4430c95100d613df80fa01276f231931e1b535557cf62fbb3cc50323e50cca"
+      },
+      {
+        "name": "onnx/model_quantized.onnx",
+        "url": "https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-mnli-xnli/resolve/8adb042d524ecd5c26d3e3ba0e3fbcf7e2d0864c/onnx/model_quantized.onnx",
+        "size": 338679133,
+        "sha256": "27c39e884c14b03cf46cfc5485971b6db70ff330220d93dfe729c63fde43af0e"
+      }
+    ]
+  },
+  "writer": {
+    "title": "Réponse locale · Qwen3.5 2B",
+    "repo": "unsloth/Qwen3.5-2B-GGUF",
+    "revision": "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": "Qwen3.5-2B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
+        "size": 1280835840,
+        "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"
+      }
+    ]
+  },
+  "entities": {
+    "title": "Personnes, lieux et organisations",
+    "repo": "Xenova/bert-base-multilingual-cased-ner-hrl",
+    "revision": "263e82c06569c8c2ac46238a7ae5107598934234",
+    "license": "voir fiche",
+    "files": [
+      {
+        "name": "config.json",
+        "url": "https://huggingface.co/Xenova/bert-base-multilingual-cased-ner-hrl/resolve/263e82c06569c8c2ac46238a7ae5107598934234/config.json",
+        "size": 1207,
+        "sha256": "7aa891abae067f95a40f5e2005b3de44824a083f256802934a993d301ec25076"
+      },
+      {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/Xenova/bert-base-multilingual-cased-ner-hrl/resolve/263e82c06569c8c2ac46238a7ae5107598934234/tokenizer.json",
+        "size": 2919362,
+        "sha256": "bf1b59b7b11c95f194f51708d918eea378e09d05f84c0e1656dc5180e8117088"
+      },
+      {
+        "name": "onnx/model_quantized.onnx",
+        "url": "https://huggingface.co/Xenova/bert-base-multilingual-cased-ner-hrl/resolve/263e82c06569c8c2ac46238a7ae5107598934234/onnx/model_quantized.onnx",
+        "size": 178495423,
+        "sha256": "5b65139844be260b624a2a13782b01d122e613d64ce16ed0ba4d82e0b816f1a9"
+      }
+    ]
+  },
+  "parakeet": {
+    "title": "Transcription · Parakeet Ultra",
+    "repo": "handy-computer/parakeet-ultra-gguf",
+    "revision": "a1539be1b849ea7463b88343e5277b373d0c4ea9",
+    "license": "cc-by-4.0",
+    "files": [
+      {
+        "name": "parakeet-ultra-Q8_0.gguf",
+        "url": "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q8_0.gguf",
+        "size": 740363168,
+        "sha256": "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59"
+      }
+    ]
+  },
+  "writer_large": {
+    "title": "Réponse locale · Qwen3.5 4B (16 Go+)",
+    "repo": "unsloth/Qwen3.5-4B-GGUF",
+    "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": "Qwen3.5-4B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+        "size": 2740937888,
+        "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+      }
+    ]
+  },
+  "gemma": {
+    "title": "Réponse locale · Gemma 4 E2B",
+    "repo": "unsloth/gemma-4-E2B-it-GGUF",
+    "revision": "0314792d7f1f7e229411f620751375812bb9faf2",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "name": "gemma-4-E2B-it-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf",
+        "size": 3106738272,
+        "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8"
+      }
+    ]
+  }
+}

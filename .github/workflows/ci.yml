@@ -1,0 +1,70 @@
+name: CI
+
+# Vérifie chaque PR et chaque push sur main : interface, tests Node, tests Rust.
+# Les tests qui exigent les modèles locaux ou le worker Windows restent #[ignore].
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Interface (Vue) et tests Node
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Typage et build
+        run: npm run build
+      - name: Tests Node (ordre des tâches, intentions, Paddle)
+        run: node --test tools/*.test.mjs commerce/*.test.mjs
+
+  rust:
+    name: Cœur Rust (tests et clippy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dépendances système de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev libssl-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # tauri-build exige ces dossiers ; le contenu réel (worker, modèles) n'est pas nécessaire aux tests.
+      - name: Dossiers attendus par Tauri
+        run: mkdir -p src-tauri/resources dist
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+
+  export:
+    name: Exporteur autonome
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ka-export
+      - run: cargo test --manifest-path ka-export/Cargo.toml

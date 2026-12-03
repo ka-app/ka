@@ -1,0 +1,34 @@
+{
+  "name": "ka-desktop",
+  "version": "0.2.0",
+  "license": "AGPL-3.0-or-later",
+  "repository": "github:ka-app/ka",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vue-tsc --noEmit && vite build",
+    "desktop": "tauri dev",
+    "release": "tauri build",
+    "e2e:build": "npm run build && cargo build --manifest-path src-tauri/Cargo.toml --features custom-protocol",
+    "e2e": "node e2e/run.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.0",
+    "@internationalized/date": "^3.12.4",
+    "@lucide/vue": "^1.80.0",
+    "@tauri-apps/api": "^2.12.0",
+    "@tauri-apps/plugin-dialog": "^2.4.0",
+    "d3-force": "^3.0.1",
+    "reka-ui": "^2.11.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.0",
+    "@types/d3-force": "^3.0.10",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.2.0",
+    "vue-tsc": "^3.1.0"
+  }
+}

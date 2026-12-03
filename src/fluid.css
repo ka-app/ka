@@ -1,0 +1,224 @@
+/* Fluid Functionalism (MIT, © Micka Touillaud), transposé pour Coffre. Valeurs reprises de la bibliothèque.
+   Chargé en dernier : il remplace l'habillage précédent sans changer la structure des écrans. */
+
+:root {
+  /* Trois vitesses, jamais d'autre. Plus ce qui bouge est grand, plus le ressort est lent. Les sorties sont plus brèves. */
+  --spring-fast: 80ms cubic-bezier(0.25, 1, 0.5, 1);
+  --spring-moderate: 160ms cubic-bezier(0.25, 1, 0.5, 1);
+  --spring-slow: 240ms linear(0, 0.22 10%, 0.62 24%, 0.9 40%, 1.012 56%, 1.022 68%, 1.008 82%, 1);
+  --exit-fast: 60ms ease-in;
+
+  /* Échelle des surfaces : en sombre, des voiles blancs réguliers ; en clair, l'ombre fait le relief. */
+  --surface-1: light-dark(#fafafa, #171717);
+  --surface-2: light-dark(#fcfcfc, #1e1e1e);
+  --surface-3: light-dark(#ffffff, #252525);
+  --surface-4: light-dark(#ffffff, #2c2c2c);
+  --surface-5: light-dark(#ffffff, #333333);
+  --fg: light-dark(#171717, #f5f5f5);
+  --fg-muted: light-dark(#6f6f6f, #a3a3a3);
+  --overlay: 0 0 0;
+  --hover: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.06));
+  --active: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
+  --hairline: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08));
+  --border: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+  --shadow-2: light-dark(0 0 0 1px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.06)), 0 1px 2px -1px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4));
+  --shadow-3: 0 0 0 1px light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.07)), 0 4px 12px -2px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.45)), 0 12px 28px -8px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.5));
+  --shadow-5: 0 0 0 1px light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.08)), 0 12px 32px -6px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.55)), 0 32px 64px -16px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.6));
+
+  /* Les anciens noms de l'application prennent les valeurs de la bibliothèque. */
+  --bg: var(--surface-1);
+  --panel: var(--surface-2);
+  --line: var(--hairline);
+  --muted: var(--fg-muted);
+  --accent: light-dark(#62626a, #a8a8a8);
+  color: var(--fg);
+  background: var(--bg);
+  font-optical-sizing: auto;
+}
+:root[data-theme="light"] { --overlay: 0 0 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --overlay: 255 255 255; } }
+:root[data-theme="dark"] { --overlay: 255 255 255; }
+
+/* --- Typographie : deux couleurs, des épaisseurs liées à la taille optique, ni capitales ni lettres écartées. --- */
+body { font-variation-settings: "wght" 400, "opsz" 14; }
+h1, h2, h3, strong, .brand { font-weight: 550; font-variation-settings: "wght" 550, "opsz" 18; }
+.home h1, .entry h1, .reading h1, .review h1, .overview h1, .graph-heading h1 {
+  font-weight: 700; font-variation-settings: "wght" 650, "opsz" 25; letter-spacing: -0.035em;
+}
+.home-name, .eyeline, .recent h2, .catalogue .eyeline, .node-type {
+  text-transform: none; letter-spacing: normal; font-size: 13px; font-weight: 400; color: var(--muted);
+}
+
+/* --- Boutons : discrets au repos, un fond au survol, et la surface se resserre d'un pixel quand on appuie. --- */
+.control, .back, .action-button, .composer-foot button {
+  border: 1px solid transparent; border-radius: 9px; background: var(--hover); box-shadow: none;
+  transition: background-color 80ms ease, box-shadow 180ms cubic-bezier(0.23, 1, 0.32, 1), color 80ms ease;
+}
+.control:hover:not(:disabled), .back:hover:not(:disabled), .action-button:hover:not(:disabled) { background: var(--active); }
+.control:active:not(:disabled), .back:active:not(:disabled) { box-shadow: inset 0 0 0 1px var(--surface-1); transition-duration: 80ms; }
+.primary, .composer .voice-buttons .mic, .primary-choice { transition: box-shadow 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 80ms ease; }
+.primary:active:not(:disabled), .composer .voice-buttons .mic:active, .primary-choice:active:not(:disabled) { box-shadow: inset 0 0 0 1px var(--surface-1); transition-duration: 80ms; }
+/* Les icônes s'épaississent au survol : le libellé ne bouge pas. */
+button svg.lucide { stroke-width: 1.6; transition: stroke-width 80ms ease; }
+button:hover:not(:disabled) svg.lucide, button:focus-visible svg.lucide { stroke-width: 2.1; }
+button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--fg-muted); outline-offset: 2px; border-radius: 6px; }
+
+/* --- Champs : un liseré qui ne bouge pas, un fond au survol, le liseré qui fonce au focus. --- */
+input:not([type="checkbox"]):not([type="color"]):not([type="radio"]), select, .prefs textarea, .rating textarea {
+  border: 1px solid var(--border) !important; border-radius: 9px; background-color: transparent;
+  transition: border-color 80ms ease, background-color 80ms ease;
+}
+input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):hover, select:hover, .rating textarea:hover { background-color: var(--hover); }
+input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):focus-visible, select:focus-visible, .prefs textarea:focus-visible, .rating textarea:focus-visible {
+  border-color: color-mix(in oklab, var(--fg) 75%, transparent) !important; background-color: transparent; outline: none;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--fg) 45%, transparent);
+}
+select option { background: var(--surface-3); color: var(--fg); }
+/* Un champ déjà posé dans son propre cadre ne prend pas un second liseré. */
+.graph-search input:not([type="checkbox"]):not([type="color"]):not([type="radio"]) { border: 0 !important; background: transparent; }
+
+/* --- Case à cocher : un carré fin qui fonce au survol, et une coche qui se dessine. --- */
+input[type="checkbox"] {
+  appearance: none; flex: none; position: relative; display: inline-block; width: 16px; height: 16px; margin: 0;
+  border: 1.5px solid var(--border); border-radius: 5px; background: transparent; cursor: pointer; vertical-align: middle;
+  transition: border-color 80ms ease;
+}
+input[type="checkbox"]:hover, label:hover > input[type="checkbox"] { border-color: color-mix(in oklab, var(--fg) 40%, transparent); }
+input[type="checkbox"]::after {
+  content: ""; position: absolute; inset: -1.5px; background: var(--fg); clip-path: inset(0 100% 0 0);
+  transition: clip-path 40ms ease-in;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.4l3 3 6-6.6' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+input[type="checkbox"]:checked { border-color: transparent; }
+input[type="checkbox"]:checked::after { clip-path: inset(0 0 0 0); transition: clip-path 120ms ease-out; }
+input[type="checkbox"]:focus-visible { outline: 1px solid var(--fg-muted); outline-offset: 2px; }
+
+/* --- Survol fluide : un seul voile par liste, qui glisse. --- */
+.fluid-hover, .fluid-chosen {
+  position: absolute; top: 0; left: 0; margin: 0 !important; pointer-events: none; opacity: 0; z-index: 0; grid-area: auto;
+  transition: transform var(--spring-fast), width var(--spring-fast), height var(--spring-fast), opacity var(--exit-fast);
+}
+.fluid-hover { background: var(--hover); }
+.fluid-chosen { background: var(--active); transition: transform var(--spring-moderate), width var(--spring-moderate), height var(--spring-moderate), opacity var(--exit-fast); }
+.fluid-hover.on, .fluid-chosen.on { opacity: 1; }
+.fluid-hover.jump, .fluid-chosen.jump { transition: opacity 80ms ease-out; }
+.fluid > :not(.fluid-hover):not(.fluid-chosen) { position: relative; z-index: 1; }
+/* Dans une liste fluide, chaque ligne ne repeint plus son propre fond au survol. */
+.fluid .is-lit { background-color: transparent !important; }
+.fluid .is-lit.item-row, .fluid .is-lit .item-row { background: transparent; }
+
+/* --- Barres de défilement : un curseur fin, sans flèches, partout dans l'application. --- */
+@media (pointer: fine) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-thumb { background-color: rgb(var(--overlay) / 0.1); border: 3px solid transparent; background-clip: content-box; border-radius: 9999px; }
+  ::-webkit-scrollbar-thumb:vertical { border-left-width: 1px; border-right-width: 5px; }
+  ::-webkit-scrollbar-thumb:horizontal { border-top-width: 1px; border-bottom-width: 5px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--overlay) / 0.16); border-width: 2px; }
+  ::-webkit-scrollbar-thumb:active { background-color: rgb(var(--overlay) / 0.22); }
+}
+.fluid-scroll { position: relative; overflow: hidden; }
+.fluid-viewport { width: 100%; height: 100%; border-radius: inherit; }
+.fluid-viewport:focus-visible { outline-offset: -1px; }
+.fluid-bar { display: flex; width: 10px; padding: 0; touch-action: none; user-select: none; justify-content: flex-end; animation: fluid-in 160ms ease-out; }
+.fluid-bar[data-state="hidden"] { animation: fluid-out 120ms ease-in 160ms forwards; }
+.fluid-thumb { position: relative; flex: none; width: 4px !important; margin-right: 2px; border-radius: 9999px; background: rgb(var(--overlay) / 0.14); transition: width 120ms ease, background-color 120ms ease; }
+.fluid-bar:hover .fluid-thumb { width: 6px !important; background: rgb(var(--overlay) / 0.22); }
+.fluid-bar:active .fluid-thumb { background: rgb(var(--overlay) / 0.28); }
+@keyframes fluid-in { from { opacity: 0; } }
+@keyframes fluid-out { to { opacity: 0; } }
+/* Fondu de 48 px vers les bords qui ont encore du contenu (repris de la bibliothèque). */
+@property --sf-start { syntax: "<number>"; inherits: false; initial-value: 1; }
+@property --sf-end { syntax: "<number>"; inherits: false; initial-value: 1; }
+@keyframes sf-reveal-start { from { --sf-start: 1; } to { --sf-start: 0; } }
+@keyframes sf-reveal-end { from { --sf-end: 0; } to { --sf-end: 1; } }
+@supports (animation-timeline: scroll()) {
+  .scroll-fade {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 calc(48px * (1 - var(--sf-start))), #000 calc(100% - 48px * (1 - var(--sf-end))), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 calc(48px * (1 - var(--sf-start))), #000 calc(100% - 48px * (1 - var(--sf-end))), transparent 100%);
+    animation: sf-reveal-start linear both, sf-reveal-end linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range: 0 48px, calc(100% - 48px) 100%;
+  }
+}
+
+/* --- Infobulle : surface inversée, 12 px, qui glisse d'un bouton au suivant. --- */
+.fluid-tip {
+  position: fixed; top: 0; left: 0; z-index: 70; max-width: 280px; padding: 5px 9px; border-radius: 7px; pointer-events: none;
+  background: var(--fg); color: var(--surface-1); font-size: 12px; line-height: 16px; opacity: 0; scale: 0.97;
+  transition: translate var(--spring-fast), opacity var(--exit-fast), scale var(--spring-fast);
+}
+.fluid-tip.on { opacity: 1; scale: 1; transition: translate var(--spring-fast), opacity var(--spring-fast), scale var(--spring-fast); }
+.fluid-tip.jump { transition: opacity var(--spring-fast), scale var(--spring-fast); }
+
+/* --- Attente : reflet sur le texte. --- */
+.thinking { display: inline-flex; gap: 9px; align-items: center; color: var(--muted); font-size: 13px; }
+.shimmer-text {
+  color: transparent; background: linear-gradient(90deg, light-dark(#a3a3a3, #6a6a6a) 0 35%, light-dark(#3f3f3f, #f5f5f5) 50%, light-dark(#a3a3a3, #6a6a6a) 65% 100%);
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.5s ease-in-out infinite;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* --- Menus : surface surélevée, ombre constante, ouverture au ressort rapide. --- */
+.deposit-menu, .context-menu, .space-actions, .rail-add {
+  padding: 4px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--surface-3); box-shadow: var(--shadow-3);
+  transform-origin: top; animation: fluid-pop var(--spring-fast);
+}
+.rail-add { padding: 14px; }
+.deposit-menu [role="menuitem"], .context-menu button, .space-actions [role="menuitem"] { border-radius: 8px; background: transparent; }
+.deposit-menu [data-highlighted], .space-actions [data-highlighted], .context-menu button:hover { background: var(--hover); }
+.fluid.context-menu button.is-lit, .fluid .deposit-menu [data-highlighted].is-lit { background: transparent; }
+.menu-separator { background: var(--hairline); }
+@keyframes fluid-pop { from { opacity: 0; transform: translateY(-4px) scaleY(0.96); } }
+
+/* --- Menu de l'importance. --- */
+.priority-menu { z-index: 60; }
+.priority-menu .urgent svg:first-child { color: var(--warm); fill: currentColor; }
+.priority-menu .high svg:first-child { color: var(--warm); }
+.priority-menu .current { margin-left: auto; }
+
+/* --- Calendrier qui s'ouvre sur un bouton. --- */
+.date-pop { z-index: 60; display: grid; gap: 8px; width: 292px; padding: 12px; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface-3); box-shadow: var(--shadow-3); animation: fluid-pop var(--spring-fast); }
+
+/* --- Boîtes de dialogue : quatre niveaux au-dessus de la page ; fondu et zoom au ressort lent, sortie plus brève. --- */
+.sheet, .source-panel { background: var(--surface-3); border: 0; box-shadow: var(--shadow-5); }
+.sheet { border-radius: 16px; }
+.veil .sheet { animation: fluid-dialog var(--spring-slow); }
+.veil { animation: fluid-in 160ms ease-out; }
+.dialog-leave-active { transition: opacity 160ms ease-in; }
+.dialog-leave-active .sheet { transition: scale 160ms ease-in; }
+.dialog-leave-to { opacity: 0; }
+.dialog-leave-to .sheet { scale: 0.97; }
+@keyframes fluid-dialog { from { opacity: 0; scale: 0.97; } }
+
+/* --- Onglets : la pastille choisie glisse ; les libellés non choisis restent en retrait. --- */
+.settings nav.fluid, .tabs.fluid, .switcher.fluid, .catalogue-tabs.fluid { background: transparent; }
+.settings nav.fluid button, .tabs.fluid button, .switcher.fluid button, .catalogue-tabs.fluid button {
+  background: transparent !important; border-color: transparent !important; color: var(--muted);
+  transition: color 80ms ease, font-variation-settings 80ms ease;
+}
+.settings nav.fluid button.active, .tabs.fluid button[aria-pressed="true"], .switcher.fluid button.on, .catalogue-tabs.fluid button.chosen {
+  color: var(--fg); font-variation-settings: "wght" 550, "opsz" 18;
+}
+.fluid-chosen { border-radius: 8px; }
+
+/* --- Apparition d'un écran : chaque bloc arrive en fondu, 60 ms après le précédent, sans déplacement. --- */
+.home > *, .review > *, .overview > * { animation: fluid-in var(--spring-moderate) both; }
+.home > :nth-child(2), .review > :nth-child(2), .overview > :nth-child(2) { animation-delay: 60ms; }
+.home > :nth-child(3), .review > :nth-child(3), .overview > :nth-child(3) { animation-delay: 120ms; }
+.home > :nth-child(n + 4), .review > :nth-child(n + 4), .overview > :nth-child(n + 4) { animation-delay: 180ms; }
+
+/* --- Cartes et lignes : transparentes, séparées par des filets plutôt que par des cadres. --- */
+.review .cards > article, .names-review article, .overview .card, .catalogue, .calculation li {
+  background: var(--surface-2); border-color: var(--hairline);
+}
+.setting-row { border-radius: 9px; }
+.setting-row:hover:not(:disabled) { background: var(--hover); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fluid-hover, .fluid-chosen, .fluid-tip { transition: opacity 80ms ease !important; }
+  .veil .sheet, .deposit-menu, .context-menu, .space-actions { animation: fluid-in 80ms ease-out; }
+  .dialog-leave-to .sheet { scale: 1; }
+  .shimmer-text { animation: none; }
+}
