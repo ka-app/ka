@@ -408,12 +408,215 @@ def parakeet_passages(audio, regions, folder):
     return passages
 
 
+@lru_cache(maxsize=1)
+def _espeak_lib():
+    import ctypes
+    import espeakng_loader
+
+    lib = espeakng_loader.load_library()
+    if lib is None:
+        raise RuntimeError("Bibliothèque espeak-ng introuvable.")
+    lib.espeak_Initialize.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+    lib.espeak_Initialize.restype = ctypes.c_int
+    lib.espeak_SetVoiceByName.argtypes = [ctypes.c_char_p]
+    lib.espeak_SetVoiceByName.restype = ctypes.c_int
+    lib.espeak_TextToPhonemes.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int, ctypes.c_int]
+    lib.espeak_TextToPhonemes.restype = ctypes.c_char_p
+    data_parent = str(Path(espeakng_loader.get_data_path()).parent)
+    if lib.espeak_Initialize(2, 0, data_parent.encode("utf-8"), 0x8000) < 0:
+        raise RuntimeError("Impossible d'initialiser espeak-ng.")
+    return lib
+
+
+def _clean_for_speech(text):
+    text = re.sub(r"\[\s*P?\s*\d+(?:\s*[,;]\s*P?\s*\d+)*\s*\]", "", text)
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"[`*_#]+", " ", text)
+    text = re.sub(r"^\s*[-•·]\s+", "", text, flags=re.MULTILINE)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def _espeak_voice(lang):
+    code = (lang or "fr").lower().replace("_", "-")
+    if code.startswith("fr"):
+        return "fr"
+    if code in ("en-us", "en"):
+        return "en-us"
+    if code in ("en-gb", "en-uk"):
+        return "en"
+    if code.startswith("es"):
+        return "es"
+    if code.startswith("it"):
+        return "it"
+    return "fr"
+
+
+def _phonemize_clause(lib, text):
+    import ctypes
+
+    if not text.strip():
+        return ""
+    buf = ctypes.create_string_buffer(text.encode("utf-8"))
+    ptr = ctypes.c_void_p(ctypes.addressof(buf))
+    parts = []
+    while ptr.value:
+        chunk = lib.espeak_TextToPhonemes(ctypes.byref(ptr), 1, 2)
+        if not chunk:
+            break
+        parts.append(chunk.decode("utf-8", errors="ignore").strip())
+    return " ".join(p for p in parts if p)
+
+
+def _normalize_ipa(phonemes):
+    import unicodedata
+
+    # NFD décompose les voyelles nasales françaises (ex. ɔ̃ -> ɔ + \u0303) présentes dans le vocabulaire Kokoro.
+    s = unicodedata.normalize("NFD", phonemes)
+    for src, dst in (
+        ("tʃ", "\u02a7"),
+        ("dʒ", "\u02a4"),
+        ("ts", "\u02a6"),
+        ("dz", "\u02a3"),
+        ("g", "\u0261"),
+    ):
+        s = s.replace(src, dst)
+    return s
+
+
+def _text_to_phonemes(text, lang):
+    lib = _espeak_lib()
+    voice_name = _espeak_voice(lang)
+    if lib.espeak_SetVoiceByName(voice_name.encode("utf-8")) != 0:
+        lib.espeak_SetVoiceByName(b"fr")
+    parts = re.split(r"([,;:.!?—…]+)", text)
+    out = []
+    for part in parts:
+        if not part:
+            continue
+        if re.fullmatch(r"[,;:.!?—…]+", part):
+            out.append(part[0] + " ")
+        else:
+            ph = _phonemize_clause(lib, part)
+            if ph:
+                out.append(_normalize_ipa(ph))
+    return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
+@lru_cache(maxsize=1)
+def _kokoro_model(pack):
+    import onnxruntime as ort
+
+    vocab = json.loads((pack / "tokenizer.json").read_text(encoding="utf-8"))["model"]["vocab"]
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = min(6, os.cpu_count() or 2)
+    options.inter_op_num_threads = 1
+    session = ort.InferenceSession(
+        str(pack / "onnx/model_quantized.onnx"),
+        sess_options=options,
+        providers=["CPUExecutionProvider"],
+    )
+    return session, vocab
+
+
+def _split_sentences(text, max_chars=240):
+    raw = [s.strip() for s in re.split(r"(?<=[.!?…])\s+|\n+", text) if s.strip()]
+    chunks = []
+    for sent in raw:
+        if len(sent) <= max_chars:
+            chunks.append(sent)
+        else:
+            buf = ""
+            for clause in re.split(r"(?<=[,;:])\s+", sent):
+                if buf and len(buf) + 1 + len(clause) > max_chars:
+                    chunks.append(buf)
+                    buf = clause
+                else:
+                    buf = f"{buf} {clause}".strip()
+            if buf:
+                chunks.append(buf)
+    return chunks
+
+
+def kokoro_speak(req, pack):
+    import wave
+    import numpy as np
+
+    clean = _clean_for_speech(req.get("text", ""))
+    if not clean:
+        return {"audio": "", "sampleRate": 24000, "duration": 0.0}
+    voice = str(req.get("voice") or "ff_siwis")
+    if not re.fullmatch(r"[a-z]{2}_[a-z0-9]+", voice):
+        voice = "ff_siwis"
+    voice_path = pack / "voices" / f"{voice}.bin"
+    if not voice_path.is_file():
+        voice_path = pack / "voices" / "ff_siwis.bin"
+    if not voice_path.is_file():
+        raise FileNotFoundError("Voix Kokoro introuvable.")
+
+    lang = str(req.get("lang") or "fr")
+    speed = float(req.get("speed") or 1.0)
+    speed = max(0.6, min(1.6, speed))
+
+    session, vocab = _kokoro_model(pack)
+    voice_data = np.fromfile(str(voice_path), dtype=np.float32).reshape(-1, 1, 256)
+    id_name = session.get_inputs()[0].name
+    speed_arr = np.array([speed], dtype=np.float32)
+    pause = np.zeros(int(24000 * 0.16), dtype=np.float32)
+
+    segments = []
+    for sentence in _split_sentences(clean):
+        phonemes = _text_to_phonemes(sentence, lang)
+        ids = [vocab[ch] for ch in phonemes if ch in vocab]
+        if not ids:
+            continue
+        for start in range(0, len(ids), 380):
+            piece = ids[start : start + 380]
+            if not piece:
+                continue
+            style_idx = min(len(piece), voice_data.shape[0] - 1)
+            style = voice_data[style_idx]
+            input_ids = np.array([[0, *piece, 0]], dtype=np.int64)
+            audio = session.run(
+                None,
+                {id_name: input_ids, "style": style, "speed": speed_arr},
+            )[0].reshape(-1).astype(np.float32)
+            if audio.size:
+                segments.append(audio)
+                segments.append(pause)
+            progress()
+
+    if not segments:
+        return {"audio": "", "sampleRate": 24000, "duration": 0.0}
+    if len(segments) > 1:
+        segments.pop()
+    waveform = np.concatenate(segments)
+    peak = float(np.max(np.abs(waveform)))
+    if peak > 0.98:
+        waveform = waveform * (0.95 / peak)
+    pcm = np.clip(waveform * 32767.0, -32768, 32767).astype(np.int16)
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24000)
+        wav.writeframes(pcm.tobytes())
+    return {
+        "audio": base64.b64encode(buf.getvalue()).decode("ascii"),
+        "sampleRate": 24000,
+        "duration": round(len(pcm) / 24000.0, 2),
+    }
+
+
 def run(req):
     op = req["op"]
     resources = Path(req["resources"])
     models = Path(req["models"])
     if op in ("search", "rank", "verify", "entities"):
         return inference(req, models / op)
+    if op == "speak":
+        return kokoro_speak(req, models / "kokoro")
     data = base64.b64decode(req["data"])
     if req["kind"] == "tableau":
         from tables import csv_job, xlsx_job

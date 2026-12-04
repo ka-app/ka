@@ -1,0 +1,767 @@
+/* Thèmes de couleurs, dégradés atmosphériques, effet glace (Acrylique / Mica) et mode Transparent.
+   Chargé en dernier : enrichit l'habillage sans toucher à la lisibilité ni à la structure. */
+
+:root {
+  --theme-c1: #52525b;
+  --theme-c2: #27272a;
+  --theme-accent: light-dark(#62626a, #a8a8a8);
+  --glass-alpha: 0.32;
+  --glass-card-alpha: 0.5;
+  --grad-alpha: 0.18;
+  --grad-alpha-soft: 0.11;
+  --glass-base-rgb: 14 14 18;
+  --glass-card-rgb: 26 26 32;
+  --glass-pop-rgb: 28 28 34;
+}
+
+:root[data-theme="light"] {
+  --glass-base-rgb: 246 246 250;
+  --glass-card-rgb: 255 255 255;
+  --glass-pop-rgb: 252 252 255;
+}
+
+/* --- Barre supérieure unifiée : plus de bande contrastée collée au-dessus de l'application --- */
+.windowbar {
+  background: var(--surface-1);
+  border-bottom-color: var(--hairline);
+}
+
+.windowbar .brand-avatar {
+  border-radius: 0;
+  transition: filter 160ms ease;
+}
+
+:root[data-theme="light"] .windowbar .brand-avatar {
+  filter: invert(1);
+}
+
+:root[data-palette]:not([data-palette="neutral"]) .windowbar,
+:root[data-glass="mica"] .windowbar,
+:root[data-glass="acrylic"] .windowbar,
+:root[data-glass="clear"] .windowbar {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  border-bottom-color: rgb(var(--overlay) / 0.07);
+}
+
+/* --- Palette colorée : surfaces, rail gauche, barre du bas et accents harmonisés --- */
+:root[data-palette]:not([data-palette="neutral"]) {
+  --accent: var(--theme-accent);
+  accent-color: var(--theme-accent);
+  --surface-1: light-dark(
+    color-mix(in oklab, #f4f5fb 88%, var(--theme-c1)),
+    color-mix(in oklab, #121218 88%, var(--theme-c1))
+  );
+  --surface-2: light-dark(
+    color-mix(in oklab, #f9fafe 86%, var(--theme-c1)),
+    color-mix(in oklab, #191922 85%, var(--theme-c1))
+  );
+  --surface-3: light-dark(
+    color-mix(in oklab, #ffffff 90%, var(--theme-c1)),
+    color-mix(in oklab, #21212c 86%, var(--theme-c1))
+  );
+  --surface-4: light-dark(
+    color-mix(in oklab, #ffffff 91%, var(--theme-c1)),
+    color-mix(in oklab, #282834 86%, var(--theme-c1))
+  );
+  --hairline: light-dark(
+    color-mix(in oklab, rgb(0 0 0 / 0.08) 72%, var(--theme-c1)),
+    color-mix(in oklab, rgb(255 255 255 / 0.09) 76%, var(--theme-c1))
+  );
+  --border: light-dark(
+    color-mix(in oklab, rgb(0 0 0 / 0.13) 70%, var(--theme-c1)),
+    color-mix(in oklab, rgb(255 255 255 / 0.14) 74%, var(--theme-c1))
+  );
+  --bg: var(--surface-1);
+  --panel: var(--surface-2);
+}
+
+:root[data-palette]:not([data-palette="neutral"]) .windowbar .worddot {
+  color: var(--theme-accent);
+}
+
+:root[data-palette]:not([data-palette="neutral"]) .settings nav.fluid .fluid-chosen,
+:root[data-palette]:not([data-palette="neutral"]) .entry-lang .fluid-chosen,
+:root[data-palette]:not([data-palette="neutral"]) .rail .fluid-chosen {
+  background: color-mix(in oklab, var(--theme-c1) 24%, var(--active));
+}
+
+/* Rail gauche teinté par le thème (en mode opaque) */
+:root[data-palette]:not([data-palette="neutral"]):not([data-glass="mica"]):not([data-glass="acrylic"]):not([data-glass="clear"]) .rail {
+  background: linear-gradient(
+    180deg,
+    light-dark(
+      color-mix(in oklab, #ffffff 78%, var(--theme-c1)),
+      color-mix(in oklab, #171720 80%, var(--theme-c1))
+    ),
+    light-dark(
+      color-mix(in oklab, #ffffff 82%, var(--theme-c2)),
+      color-mix(in oklab, #171720 82%, var(--theme-c2))
+    )
+  );
+  border-color: color-mix(in oklab, var(--theme-c1) 26%, var(--border));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / light-dark(0.55, 0.08)),
+    0 8px 24px light-dark(color-mix(in srgb, var(--theme-c1) 12%, transparent), rgb(0 0 0 / 0.32));
+}
+
+/* Barre du bas ("Dépose ou demande...") + boutons du dock teintés par le thème (en mode opaque) */
+:root[data-palette]:not([data-palette="neutral"]):not([data-glass="mica"]):not([data-glass="acrylic"]):not([data-glass="clear"]) .composer,
+:root[data-palette]:not([data-palette="neutral"]):not([data-glass="mica"]):not([data-glass="acrylic"]):not([data-glass="clear"]) .dock .composer {
+  background: linear-gradient(
+    135deg,
+    light-dark(
+      color-mix(in oklab, #ffffff 78%, var(--theme-c1)),
+      color-mix(in oklab, #181822 79%, var(--theme-c1))
+    ),
+    light-dark(
+      color-mix(in oklab, #ffffff 82%, var(--theme-c2)),
+      color-mix(in oklab, #181822 81%, var(--theme-c2))
+    )
+  );
+  border-color: color-mix(in oklab, var(--theme-c1) 28%, var(--border));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / light-dark(0.6, 0.08)),
+    0 12px 32px light-dark(color-mix(in srgb, var(--theme-c1) 18%, transparent), rgb(0 0 0 / 0.45));
+}
+
+:root[data-palette]:not([data-palette="neutral"]):not([data-glass="mica"]):not([data-glass="acrylic"]):not([data-glass="clear"]) .dock .composer-foot button,
+:root[data-palette]:not([data-palette="neutral"]):not([data-glass="mica"]):not([data-glass="acrylic"]):not([data-glass="clear"]) .dock .quiet {
+  background: light-dark(
+    color-mix(in oklab, #ffffff 80%, var(--theme-c1)),
+    color-mix(in oklab, #181822 80%, var(--theme-c1))
+  );
+  border-color: color-mix(in oklab, var(--theme-c1) 24%, var(--border));
+}
+
+:root[data-palette]:not([data-palette="neutral"]):not([data-glass="mica"]):not([data-glass="acrylic"]):not([data-glass="clear"]) .dock .composer-foot button:hover {
+  background: light-dark(
+    color-mix(in oklab, #ffffff 70%, var(--theme-c1)),
+    color-mix(in oklab, #222230 74%, var(--theme-c1))
+  );
+}
+
+:root[data-palette]:not([data-palette="neutral"]) .composer .mic {
+  background: light-dark(
+    color-mix(in oklab, #171722 52%, var(--theme-c1)),
+    color-mix(in oklab, #f4f4fa 74%, var(--theme-accent))
+  );
+  border-color: transparent;
+  color: light-dark(#ffffff, #121218);
+}
+
+:root[data-palette]:not([data-palette="neutral"]) .composer .mic:hover:not(:disabled) {
+  background: light-dark(
+    color-mix(in oklab, #11111a 38%, var(--theme-c1)),
+    color-mix(in oklab, #ffffff 84%, var(--theme-accent))
+  );
+}
+
+:root[data-palette]:not([data-palette="neutral"]) .composer:focus-within,
+:root[data-palette]:not([data-palette="neutral"]) .dock .composer:focus-within {
+  border-color: color-mix(in oklab, var(--theme-accent) 70%, var(--border));
+}
+
+:root[data-palette]:not([data-palette="neutral"]) .home .panel {
+  --veil: light-dark(
+    color-mix(in oklab, rgb(255 255 255 / 0.72) 84%, var(--theme-c1)),
+    color-mix(in oklab, rgb(255 255 255 / 0.06) 80%, var(--theme-c1))
+  );
+  --veil-end: light-dark(
+    color-mix(in oklab, rgb(255 255 255 / 0.25) 86%, var(--theme-c2)),
+    rgb(255 255 255 / 0.01)
+  );
+}
+
+/* --- Dégradé atmosphérique (mode opaque) --- */
+:root[data-gradient="on"]:not([data-palette="neutral"]):not([data-glass="mica"]):not([data-glass="acrylic"]):not([data-glass="clear"]) .shell {
+  background-color: var(--surface-1);
+  background-image:
+    radial-gradient(
+      92% 72% at 10% -6%,
+      color-mix(in srgb, var(--theme-c1) calc(var(--grad-alpha) * 100%), transparent) 0%,
+      transparent 66%
+    ),
+    radial-gradient(
+      85% 75% at 92% 106%,
+      color-mix(in srgb, var(--theme-c2) calc(var(--grad-alpha) * 100%), transparent) 0%,
+      transparent 68%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--theme-c1) calc(var(--grad-alpha-soft) * 100%), transparent) 0%,
+      transparent 48%,
+      color-mix(in srgb, var(--theme-c2) calc(var(--grad-alpha-soft) * 100%), transparent) 100%
+    );
+}
+
+/* --- Modes Glace (Mica / Acrylique) et Transparent (voir à travers vers le bureau) --- */
+:root[data-glass="mica"],
+:root[data-glass="acrylic"],
+:root[data-glass="clear"],
+:root[data-glass="mica"] body,
+:root[data-glass="acrylic"] body,
+:root[data-glass="clear"] body {
+  background: transparent !important;
+}
+
+:root[data-glass="mica"] .shell,
+:root[data-glass="acrylic"] .shell,
+:root[data-glass="clear"] .shell {
+  background-color: rgb(var(--glass-base-rgb) / var(--glass-alpha));
+}
+
+/* Glace / Transparent + Palette teintée */
+:root[data-glass="mica"]:not([data-palette="neutral"]) .shell,
+:root[data-glass="acrylic"]:not([data-palette="neutral"]) .shell,
+:root[data-glass="clear"]:not([data-palette="neutral"]) .shell {
+  background-color: color-mix(
+    in oklab,
+    rgb(var(--glass-base-rgb) / var(--glass-alpha)) 78%,
+    color-mix(in srgb, var(--theme-c1) calc(var(--glass-alpha) * 100%), transparent)
+  );
+}
+
+/* Glace / Transparent + Dégradé coloré par-dessus le fond transparent */
+:root[data-glass="mica"][data-gradient="on"]:not([data-palette="neutral"]) .shell,
+:root[data-glass="acrylic"][data-gradient="on"]:not([data-palette="neutral"]) .shell,
+:root[data-glass="clear"][data-gradient="on"]:not([data-palette="neutral"]) .shell {
+  background-image:
+    radial-gradient(
+      92% 72% at 10% -6%,
+      color-mix(in srgb, var(--theme-c1) calc(var(--grad-alpha) * 95%), transparent) 0%,
+      transparent 66%
+    ),
+    radial-gradient(
+      88% 75% at 92% 106%,
+      color-mix(in srgb, var(--theme-c2) calc(var(--grad-alpha) * 95%), transparent) 0%,
+      transparent 68%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--theme-c1) calc(var(--grad-alpha-soft) * 85%), transparent) 0%,
+      transparent 50%,
+      color-mix(in srgb, var(--theme-c2) calc(var(--grad-alpha-soft) * 85%), transparent) 100%
+    );
+}
+
+/* Glace / Transparent + Neutre avec léger reflet cristallin */
+:root[data-glass="mica"][data-gradient="on"][data-palette="neutral"] .shell,
+:root[data-glass="acrylic"][data-gradient="on"][data-palette="neutral"] .shell,
+:root[data-glass="clear"][data-gradient="on"][data-palette="neutral"] .shell {
+  background-image: linear-gradient(
+    145deg,
+    rgb(var(--overlay) / 0.05) 0%,
+    transparent 45%,
+    rgb(var(--overlay) / 0.03) 100%
+  );
+}
+
+/* Variables de surfaces translucides en modes Glace & Transparent */
+:root[data-glass="mica"],
+:root[data-glass="acrylic"],
+:root[data-glass="clear"] {
+  --surface-2: rgb(var(--glass-card-rgb) / var(--glass-card-alpha));
+  --surface-3: rgb(var(--glass-pop-rgb) / 0.86);
+  --surface-4: rgb(var(--glass-pop-rgb) / 0.92);
+  --panel: var(--surface-2);
+  --hairline: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.13));
+  --border: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.17));
+}
+
+:root[data-glass="mica"] .rail,
+:root[data-glass="acrylic"] .rail,
+:root[data-glass="clear"] .rail {
+  background: rgb(var(--glass-card-rgb) / var(--glass-card-alpha));
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / light-dark(0.35, 0.12)),
+    0 8px 28px rgb(0 0 0 / 0.16);
+}
+
+/* Rail gauche & barre du bas teintés par la palette en mode Glace / Transparent */
+:root[data-glass="mica"]:not([data-palette="neutral"]) .rail,
+:root[data-glass="acrylic"]:not([data-palette="neutral"]) .rail,
+:root[data-glass="clear"]:not([data-palette="neutral"]) .rail {
+  background: linear-gradient(
+    180deg,
+    color-mix(
+      in oklab,
+      rgb(var(--glass-card-rgb) / var(--glass-card-alpha)) 74%,
+      color-mix(in srgb, var(--theme-c1) calc(var(--glass-card-alpha) * 100%), transparent)
+    ),
+    color-mix(
+      in oklab,
+      rgb(var(--glass-card-rgb) / var(--glass-card-alpha)) 78%,
+      color-mix(in srgb, var(--theme-c2) calc(var(--glass-card-alpha) * 100%), transparent)
+    )
+  );
+  border-color: color-mix(in oklab, var(--theme-c1) 30%, var(--border));
+}
+
+:root[data-glass="mica"] .home .panel,
+:root[data-glass="acrylic"] .home .panel,
+:root[data-glass="clear"] .home .panel {
+  --veil: light-dark(
+    rgb(255 255 255 / calc(var(--glass-card-alpha) * 0.92)),
+    rgb(22 22 28 / calc(var(--glass-card-alpha) * 0.72))
+  );
+  --veil-end: light-dark(
+    rgb(255 255 255 / calc(var(--glass-card-alpha) * 0.48)),
+    rgb(22 22 28 / calc(var(--glass-card-alpha) * 0.34))
+  );
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(14px) saturate(130%);
+}
+
+:root[data-glass="mica"]:not([data-palette="neutral"]) .home .panel,
+:root[data-glass="acrylic"]:not([data-palette="neutral"]) .home .panel,
+:root[data-glass="clear"]:not([data-palette="neutral"]) .home .panel {
+  --veil: color-mix(
+    in oklab,
+    rgb(var(--glass-card-rgb) / calc(var(--glass-card-alpha) * 0.88)) 82%,
+    color-mix(in srgb, var(--theme-c1) calc(var(--glass-card-alpha) * 80%), transparent)
+  );
+  --veil-end: color-mix(
+    in oklab,
+    rgb(var(--glass-card-rgb) / calc(var(--glass-card-alpha) * 0.45)) 84%,
+    color-mix(in srgb, var(--theme-c2) calc(var(--glass-card-alpha) * 55%), transparent)
+  );
+}
+
+:root[data-glass="mica"] .composer,
+:root[data-glass="acrylic"] .composer,
+:root[data-glass="clear"] .composer,
+:root[data-glass="mica"] .dock .composer,
+:root[data-glass="acrylic"] .dock .composer,
+:root[data-glass="clear"] .dock .composer,
+:root[data-glass="mica"] .dock .composer-foot button,
+:root[data-glass="acrylic"] .dock .composer-foot button,
+:root[data-glass="clear"] .dock .composer-foot button,
+:root[data-glass="mica"] .dock .quiet,
+:root[data-glass="acrylic"] .dock .quiet,
+:root[data-glass="clear"] .dock .quiet,
+:root[data-glass="mica"] .deposit-row,
+:root[data-glass="acrylic"] .deposit-row,
+:root[data-glass="clear"] .deposit-row,
+:root[data-glass="mica"] .sound-player,
+:root[data-glass="acrylic"] .sound-player,
+:root[data-glass="clear"] .sound-player,
+:root[data-glass="mica"] .network-event,
+:root[data-glass="acrylic"] .network-event,
+:root[data-glass="clear"] .network-event,
+:root[data-glass="mica"] .network-empty,
+:root[data-glass="acrylic"] .network-empty,
+:root[data-glass="clear"] .network-empty,
+:root[data-glass="mica"] .graph-grid,
+:root[data-glass="acrylic"] .graph-grid,
+:root[data-glass="clear"] .graph-grid,
+:root[data-glass="mica"] .graph-canvas,
+:root[data-glass="acrylic"] .graph-canvas,
+:root[data-glass="clear"] .graph-canvas,
+:root[data-glass="mica"] .graph-inspector,
+:root[data-glass="acrylic"] .graph-inspector,
+:root[data-glass="clear"] .graph-inspector,
+:root[data-glass="mica"] .ontology > div,
+:root[data-glass="acrylic"] .ontology > div,
+:root[data-glass="clear"] .ontology > div {
+  background-color: rgb(var(--glass-card-rgb) / var(--glass-card-alpha));
+  border-color: var(--border);
+  backdrop-filter: blur(16px) saturate(135%);
+}
+
+:root[data-glass="mica"]:not([data-palette="neutral"]) .composer,
+:root[data-glass="acrylic"]:not([data-palette="neutral"]) .composer,
+:root[data-glass="clear"]:not([data-palette="neutral"]) .composer,
+:root[data-glass="mica"]:not([data-palette="neutral"]) .dock .composer,
+:root[data-glass="acrylic"]:not([data-palette="neutral"]) .dock .composer,
+:root[data-glass="clear"]:not([data-palette="neutral"]) .dock .composer {
+  background: linear-gradient(
+    135deg,
+    color-mix(
+      in oklab,
+      rgb(var(--glass-card-rgb) / var(--glass-card-alpha)) 74%,
+      color-mix(in srgb, var(--theme-c1) calc(var(--glass-card-alpha) * 100%), transparent)
+    ),
+    color-mix(
+      in oklab,
+      rgb(var(--glass-card-rgb) / var(--glass-card-alpha)) 78%,
+      color-mix(in srgb, var(--theme-c2) calc(var(--glass-card-alpha) * 100%), transparent)
+    )
+  );
+  border-color: color-mix(in oklab, var(--theme-c1) 30%, var(--border));
+}
+
+:root[data-glass="mica"]:not([data-palette="neutral"]) .dock .composer-foot button,
+:root[data-glass="acrylic"]:not([data-palette="neutral"]) .dock .composer-foot button,
+:root[data-glass="clear"]:not([data-palette="neutral"]) .dock .composer-foot button,
+:root[data-glass="mica"]:not([data-palette="neutral"]) .dock .quiet,
+:root[data-glass="acrylic"]:not([data-palette="neutral"]) .dock .quiet,
+:root[data-glass="clear"]:not([data-palette="neutral"]) .dock .quiet {
+  background: color-mix(
+    in oklab,
+    rgb(var(--glass-card-rgb) / var(--glass-card-alpha)) 76%,
+    color-mix(in srgb, var(--theme-c1) calc(var(--glass-card-alpha) * 95%), transparent)
+  );
+  border-color: color-mix(in oklab, var(--theme-c1) 26%, var(--border));
+}
+
+:root[data-glass="mica"] .home .deposit-row,
+:root[data-glass="acrylic"] .home .deposit-row,
+:root[data-glass="clear"] .home .deposit-row {
+  background-color: transparent;
+  backdrop-filter: none;
+  border-color: transparent;
+}
+
+:root[data-glass="mica"] .sheet,
+:root[data-glass="acrylic"] .sheet,
+:root[data-glass="clear"] .sheet,
+:root[data-glass="mica"] .source-panel,
+:root[data-glass="acrylic"] .source-panel,
+:root[data-glass="clear"] .source-panel,
+:root[data-glass="mica"] .deposit-menu,
+:root[data-glass="acrylic"] .deposit-menu,
+:root[data-glass="clear"] .deposit-menu,
+:root[data-glass="mica"] .context-menu,
+:root[data-glass="acrylic"] .context-menu,
+:root[data-glass="clear"] .context-menu,
+:root[data-glass="mica"] .space-actions,
+:root[data-glass="acrylic"] .space-actions,
+:root[data-glass="clear"] .space-actions,
+:root[data-glass="mica"] .date-pop,
+:root[data-glass="acrylic"] .date-pop,
+:root[data-glass="clear"] .date-pop,
+:root[data-glass="mica"] .fluid-select-content,
+:root[data-glass="acrylic"] .fluid-select-content,
+:root[data-glass="clear"] .fluid-select-content,
+:root[data-glass="mica"] .space-picker-content,
+:root[data-glass="acrylic"] .space-picker-content,
+:root[data-glass="clear"] .space-picker-content {
+  background: rgb(var(--glass-pop-rgb) / 0.84);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(26px) saturate(150%);
+}
+
+:root[data-glass="mica"] .veil,
+:root[data-glass="acrylic"] .veil,
+:root[data-glass="clear"] .veil {
+  background: light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.28));
+}
+
+/* Quand on règle l'apparence dans les Réglages, on garde le voile léger pour voir le rendu en direct derrière. */
+.veil:has(.settings.appearance-live) {
+  background: light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.18));
+}
+
+/* --- Contrôles de l'onglet Apparence dans Réglages --- */
+.appearance-pane {
+  display: grid;
+  gap: 18px;
+  padding-top: 4px;
+}
+
+.appearance-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+}
+
+.appearance-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.appearance-card h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 580;
+  color: var(--fg);
+}
+
+.appearance-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.appearance-segment {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: rgb(var(--overlay) / 0.04);
+}
+
+.appearance-segment button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: color 120ms ease;
+}
+
+.appearance-segment button svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.appearance-segment button[aria-pressed="true"] {
+  color: var(--fg);
+  font-weight: 560;
+}
+
+.appearance-slider-row {
+  display: grid;
+  gap: 6px;
+}
+
+.appearance-slider-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.appearance-slider-label strong {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.appearance-range {
+  width: 100%;
+  height: 6px;
+  margin: 4px 0;
+  border: 0 !important;
+  border-radius: 999px;
+  appearance: none;
+  background: rgb(var(--overlay) / 0.14) !important;
+  cursor: pointer;
+}
+
+.appearance-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fg);
+  border: 2px solid var(--surface-3);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  transition: transform 100ms ease;
+}
+
+.appearance-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .palette-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.palette-swatch {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  background: rgb(var(--overlay) / 0.025);
+  text-align: left;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    transform 120ms ease;
+}
+
+.palette-swatch:hover {
+  background: var(--hover);
+  border-color: var(--border);
+}
+
+.palette-swatch:active {
+  transform: scale(0.98);
+}
+
+.palette-swatch[aria-pressed="true"] {
+  border-color: var(--theme-accent);
+  background: color-mix(in oklab, var(--theme-c1) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--theme-accent) 45%, transparent);
+}
+
+.palette-preview {
+  display: block;
+  width: 100%;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+
+.palette-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--fg);
+}
+
+.palette-name svg {
+  width: 13px;
+  height: 13px;
+  color: var(--theme-accent);
+  flex: none;
+}
+
+.custom-colors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.color-pick {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: rgb(var(--overlay) / 0.03);
+  font-size: 12.5px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.color-pick input[type="color"] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.color-pick input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-pick input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 5px;
+}
+
+.appearance-toggle {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.settings.sheet {
+  width: min(600px, 100%);
+}
+
+.settings nav button {
+  white-space: nowrap;
+}
+
+.appearance-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.appearance-foot .control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+}
+
+/* --- Contrôles vocaux Kokoro (réponses IA & réglages) --- */
+.answer-voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0 6px;
+}
+
+.answer-voice-bar .control,
+.voice-card-actions .control,
+.assist-actions .control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  font-size: 12.5px;
+}
+
+.answer-voice-bar .control.is-speaking {
+  background: color-mix(in oklab, var(--theme-c1, #3b82f6) 22%, var(--hover));
+  border-color: color-mix(in oklab, var(--theme-accent, #3b82f6) 45%, transparent);
+  color: var(--fg);
+}
+
+.answer-voice-bar .control.is-muted,
+.assist-actions .control.is-muted {
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.voice-card {
+  margin: 16px 0;
+}
+
+.voice-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voice-badge {
+  font-size: 11px;
+  font-weight: 560;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: light-dark(#e3f4e8, #18321f);
+  color: light-dark(#1d6b37, #8fd5a4);
+}

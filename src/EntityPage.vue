@@ -19,6 +19,7 @@ import {
 import GraphCanvas from "./GraphCanvas.vue";
 import RenameEntity from "./RenameEntity.vue";
 import ThinkingIndicator from "./ThinkingIndicator.vue";
+import FluidSelect from "./FluidSelect.vue";
 import { call, clock } from "./api";
 import { kindColor, verb, type GraphNode } from "./relations";
 import { t, intlLocale, errorText, serverText } from "./i18n";
@@ -325,9 +326,11 @@ const map = computed(() => page.value?.neighbors ?? { nodes: [], edges: [] });
             <div v-for="s in page.suggestions" :key="keyOf(s)" class="idea">
               <p>
                 <button class="name-link" @click="emit('open', s.source)">{{ label(s.source) }}</button>
-                <select v-model="chosenKind[keyOf(s)]" :aria-label="t('queue.relationBetween', { a: label(s.source), b: label(s.target) })">
-                  <option v-for="k in [s.kind, ...LINK_CHOICES.filter((c) => c !== s.kind)]" :key="k" :value="k">{{ verb(k) }}</option>
-                </select>
+                <FluidSelect
+                  v-model="chosenKind[keyOf(s)]"
+                  :aria-label="t('queue.relationBetween', { a: label(s.source), b: label(s.target) })"
+                  :options="[s.kind, ...LINK_CHOICES.filter((c) => c !== s.kind)].map((k) => ({ value: k, label: verb(k) }))"
+                />
                 <button class="name-link" @click="emit('open', s.target)">{{ label(s.target) }}</button>
               </p>
               <small>{{ serverText(s.reason) }}</small>
@@ -341,10 +344,14 @@ const map = computed(() => page.value?.neighbors ?? { nodes: [], edges: [] });
           <section aria-labelledby="route">
             <h2 id="route"><Route :size="15" aria-hidden="true" />{{ t("entityPage.path") }}</h2>
             <form class="path-form" @submit.prevent="findPath">
-              <select v-model="pathTo" :aria-label="t('entityPage.pathTarget')" @change="findPath">
-                <option value="" disabled>{{ t("entityPage.choose") }}</option>
-                <option v-for="n in pathChoices.slice(0, 400)" :key="n.id" :value="n.id">{{ n.label }} · {{ kindOf(n.kind)[0] }}</option>
-              </select>
+              <FluidSelect
+                v-model="pathTo"
+                full
+                :placeholder="t('entityPage.choose')"
+                :aria-label="t('entityPage.pathTarget')"
+                :options="pathChoices.slice(0, 400).map((n) => ({ value: n.id, label: n.label + ' · ' + kindOf(n.kind)[0] }))"
+                @change="findPath"
+              />
             </form>
             <p v-if="path && !path.found" class="secondary">{{ t("entityPage.noPath") }}</p>
             <ol v-else-if="path" class="path">

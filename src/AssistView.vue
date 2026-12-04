@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import ThinkingIndicator from "./ThinkingIndicator.vue";
 import { computed, ref, watch } from "vue";
-import { ArrowLeft, Check, Copy, NotebookPen } from "@lucide/vue";
+import { ArrowLeft, Check, Copy, NotebookPen, Square, Volume2, VolumeX } from "@lucide/vue";
 import type { Assist, AssistLine, Hit } from "./api";
 import type { AssistKind } from "./intent";
 import { t, serverText } from "./i18n";
+import { kokoroReady, speaking, synthesizing, voiceMuted, speakText, stopSpeaking, toggleVoiceMute } from "./speech";
 
 const props = defineProps<{ kind: AssistKind; request: string; draft?: Assist; busy: string; where: string }>();
-const emit = defineEmits<{ back: []; source: [hit: Hit, event: MouseEvent]; save: [text: string] }>();
+const emit = defineEmits<{ back: []; source: [hit: Hit, event: MouseEvent]; save: [text: string]; installVoice: [] }>();
 
 const names = computed<Record<AssistKind, string>>(() => ({ summary: t("assist.summary"), todo: t("assist.todo"), notes: t("assist.notes"), advice: t("assist.advice") }));
 const done = ref(new Set<number>());
@@ -30,6 +31,20 @@ function asText() {
 async function copy() {
   await navigator.clipboard.writeText(asText());
   copied.value = true;
+}
+const spokenDraft = computed(() =>
+  items.value.map((l) => l.text ?? "").filter(Boolean).join(". "),
+);
+function readDraft() {
+  if (!kokoroReady.value) {
+    emit("installVoice");
+    return;
+  }
+  if (speaking.value || synthesizing.value) {
+    stopSpeaking();
+    return;
+  }
+  void speakText(spokenDraft.value);
 }
 </script>
 
@@ -68,6 +83,30 @@ async function copy() {
         {{ t("assist.sourceExplained") }}
       </p>
       <div v-if="items.length" class="assist-actions">
+        <button class="control" @click="readDraft">
+          <Square v-if="speaking" :size="13" aria-hidden="true" />
+          <Volume2 v-else :size="14" aria-hidden="true" />
+          {{
+            synthesizing
+              ? t("app.voicePreparing")
+              : speaking
+                ? t("app.stopListening")
+                : kokoroReady
+                  ? t("app.listenAnswer")
+                  : t("app.installVoice")
+          }}
+        </button>
+        <button
+          v-if="kokoroReady"
+          class="control voice-toggle"
+          :class="{ 'is-muted': voiceMuted }"
+          :aria-pressed="voiceMuted"
+          @click="toggleVoiceMute"
+        >
+          <VolumeX v-if="voiceMuted" :size="14" aria-hidden="true" />
+          <Volume2 v-else :size="14" aria-hidden="true" />
+          {{ voiceMuted ? t("app.unmuteVoice") : t("app.muteVoice") }}
+        </button>
         <button class="control" @click="copy"><Copy :size="14" aria-hidden="true" />{{ copied ? t("assist.copied") : t("assist.copy") }}</button>
         <button class="control" @click="emit('save', asText())"><NotebookPen :size="14" aria-hidden="true" />{{ t("assist.saveAsNote") }}</button>
       </div>

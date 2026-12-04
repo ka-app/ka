@@ -230,19 +230,44 @@ export class App {
     return el;
   }
 
-  /** Clic réel WebDriver ; repli sur un clic DOM si un voile d'animation intercepte encore. */
+  /** Clic réel WebDriver ; attend la fin d'un voile d'animation puis repli événements pointeur (Reka UI). */
   async clickElement(el) {
     try {
       await el.click();
     } catch (e) {
       if (!/intercepted|not interactable/i.test(e.message)) throw e;
-      await this.session.execute(`arguments[0].scrollIntoView({block: "center"}); arguments[0].click();`, el);
+      await new Promise((r) => setTimeout(r, 350));
+      try {
+        await el.click();
+      } catch (e2) {
+        if (!/intercepted|not interactable/i.test(e2.message)) throw e2;
+        await this.session.execute(
+          `const el = arguments[0];
+           el.scrollIntoView({block: "center"});
+           const p = { bubbles: true, cancelable: true, button: 0, pointerType: "mouse", isPrimary: true };
+           el.dispatchEvent(new PointerEvent("pointerdown", p));
+           el.dispatchEvent(new MouseEvent("mousedown", p));
+           el.dispatchEvent(new PointerEvent("pointerup", p));
+           el.dispatchEvent(new MouseEvent("mouseup", p));
+           el.dispatchEvent(new MouseEvent("click", p));`,
+          el,
+        );
+      }
     }
   }
 
   async fill(selector, value) {
     const el = await waitUntil(() => this.session.find(selector), { message: selector });
     await el.clear();
+    await this.session.execute(
+      `const el = arguments[0];
+       if (el.value) {
+         const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+         Object.getOwnPropertyDescriptor(proto, "value").set.call(el, "");
+         el.dispatchEvent(new Event("input", { bubbles: true }));
+       }`,
+      el,
+    );
     if (value) await el.type(value);
     return el;
   }
@@ -308,11 +333,45 @@ export class App {
 
   // ---- Parcours courants ----
 
+  async submitEntry() {
+    const slider = await waitUntil(() => this.session.find(".vault-slider[role=slider]"), {
+      message: "slider de déverrouillage",
+    });
+    await this.session.execute(
+      `arguments[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return true;`,
+      slider,
+    );
+  }
+
+  async entryReady() {
+    return this.session.execute(
+      `const s = document.querySelector(".vault-slider[role=slider]"); return !!s && s.getAttribute("aria-disabled") !== "true";`,
+    );
+  }
+
+  async pickSelect(ariaLabel, optionText, { within } = {}) {
+    const trigger = await this.find("button.fluid-select-trigger", ariaLabel, { exact: true, within });
+    await this.clickElement(trigger);
+    try {
+      await waitUntil(() => this.session.execute(`return !!document.querySelector(".fluid-select-menu")`), {
+        timeout: 2_000,
+        message: "menu ouvert",
+      });
+    } catch {
+      await this.session.execute(
+        `arguments[0].focus(); arguments[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return true;`,
+        trigger,
+      );
+    }
+    const item = await this.find(".fluid-select-menu [role=menuitem]", optionText, { exact: false });
+    await this.clickElement(item);
+  }
+
   async createVault(password = PASSWORD) {
     const ui = UI[this.locale ?? "fr"];
     await this.find("h1", ui.create);
     await this.fill("#secret", password);
-    await this.click(ui.createButton);
+    await this.submitEntry();
     const phrase = await waitUntil(() => this.inner(".phrase"), { message: "phrase de récupération" });
     await this.clickElement(await waitUntil(() => this.session.find("label.check input[type=checkbox]")));
     await this.click(ui.openButton);
@@ -324,12 +383,17 @@ export class App {
     const ui = UI[this.locale ?? "fr"];
     await this.find("h1", ui.open);
     await this.fill("#secret", password);
-    await this.click(ui.unlock);
+    await this.submitEntry();
     return this.field();
   }
 
-  field() {
-    return this.find("textarea", UI[this.locale ?? "fr"].field, { exact: true, timeout: 30_000 });
+  async field() {
+    const el = await this.find("textarea", UI[this.locale ?? "fr"].field, { exact: true, timeout: 30_000 });
+    await waitUntil(() => this.session.execute(`return !document.querySelector(".entry-stage")`), {
+      timeout: 10_000,
+      message: "transition d'ouverture terminée",
+    });
+    return el;
   }
 
   /** Écrit dans la barre du bas puis valide avec Entrée. */

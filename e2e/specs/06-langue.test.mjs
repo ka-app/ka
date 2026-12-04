@@ -68,11 +68,7 @@ it("passer au français depuis les Réglages change l'interface et prévient le 
   await app.session.execute(`window.__e2e.ops.length = 0; return true;`);
   await app.click("Settings");
   await app.find("h2, h1", "Settings");
-  const select = await app.find("select", "Language", { within: "[role=dialog], .settings, body" });
-  await app.session.execute(
-    `arguments[0].value = "fr"; arguments[0].dispatchEvent(new Event("change", { bubbles: true })); return true;`,
-    select,
-  );
+  await app.pickSelect("Language", "Français", { within: "[role=dialog], .settings, body" });
   await app.find("h2, h1", "Réglages");
   await waitUntil(() => app.session.execute(`return window.__e2e.ops.includes("locale_set")`), {
     message: "langue transmise au cœur",

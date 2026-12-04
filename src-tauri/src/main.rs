@@ -238,6 +238,22 @@ fn run(s: &AppState, app: &AppHandle, op: &str, a: Value) -> Result<Value> {
             e.set_language(arg(&a, "locale")?);
             return Ok(Value::Null);
         }
+        "speak" => {
+            let text = arg(&a, "text")?;
+            let voice = a["voice"].as_str().unwrap_or("ff_siwis");
+            let lang = a["lang"].as_str().unwrap_or("fr");
+            let speed = a["speed"].as_f64().unwrap_or(1.0) as f32;
+            return e.speak(text, voice, lang, speed);
+        }
+        "window_theme" => {
+            if let Some(w) = app.get_webview_window("main") {
+                let light = a["theme"].as_str() == Some("light");
+                let glass = a["glass"].as_str().unwrap_or("off");
+                let border = a["border"].as_str().and_then(parse_hex_rgb);
+                style_window(&w, light, glass, border);
+            }
+            return Ok(Value::Null);
+        }
         "machine" => return Ok(hardware::describe(&s.base, &e.resources, |k| e.installed(k))),
         "profile_set" => {
             hardware::save(&s.base, arg(&a, "tier")?, a["updates"] == true)?;
@@ -705,6 +721,306 @@ async fn action(
     .await
     .map_err(|e| e.to_string())?
 }
+fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
+    let s = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
+    if s.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+    Some((r, g, b))
+}
+
+#[cfg(target_os = "windows")]
+fn style_window(
+    w: &tauri::WebviewWindow,
+    light: bool,
+    glass: &str,
+    border_rgb: Option<(u8, u8, u8)>,
+) {
+    #[repr(C)]
+    struct Margins {
+        left: i32,
+        right: i32,
+        top: i32,
+        bottom: i32,
+    }
+    #[repr(C)]
+    struct DwmBlurBehind {
+        flags: u32,
+        enable: i32,
+        rgn_blur: *mut core::ffi::c_void,
+        transition_on_maximized: i32,
+    }
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: *mut core::ffi::c_void,
+            attr: u32,
+            value: *const core::ffi::c_void,
+            size: u32,
+        ) -> i32;
+        fn DwmExtendFrameIntoClientArea(
+            hwnd: *mut core::ffi::c_void,
+            margins: *const Margins,
+        ) -> i32;
+        fn DwmEnableBlurBehindWindow(
+            hwnd: *mut core::ffi::c_void,
+            blur_behind: *const DwmBlurBehind,
+        ) -> i32;
+    }
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn CreateRectRgn(x1: i32, y1: i32, x2: i32, y2: i32) -> *mut core::ffi::c_void;
+        fn DeleteObject(ho: *mut core::ffi::c_void) -> i32;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn FindWindowExW(
+            parent: *mut core::ffi::c_void,
+            after: *mut core::ffi::c_void,
+            class_name: *const u16,
+            window_name: *const u16,
+        ) -> *mut core::ffi::c_void;
+        fn GetWindowLongPtrW(hwnd: *mut core::ffi::c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut core::ffi::c_void, index: i32, new_long: isize) -> isize;
+        fn SetLayeredWindowAttributes(
+            hwnd: *mut core::ffi::c_void,
+            cr_key: u32,
+            alpha: u8,
+            flags: u32,
+        ) -> i32;
+        fn SetWindowPos(
+            hwnd: *mut core::ffi::c_void,
+            insert_after: *mut core::ffi::c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+    const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWA_CAPTION_COLOR: u32 = 35;
+    const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMWA_COLOR_NONE: u32 = 0xFFFFFFFE;
+    const DWMWCP_ROUND: u32 = 2;
+    const DWMSBT_NONE: u32 = 1;
+    const DWMSBT_MAINWINDOW: u32 = 2;
+    const DWMSBT_TRANSIENTWINDOW: u32 = 3;
+    const DWM_BB_ENABLE: u32 = 1;
+    const DWM_BB_BLURREGION: u32 = 2;
+    const GWL_STYLE: i32 = -16;
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_CLIPSIBLINGS: isize = 0x0400_0000;
+    const WS_EX_LAYERED: isize = 0x0008_0000;
+    const LWA_ALPHA: u32 = 0x0000_0002;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+
+    let backdrop = match glass {
+        "acrylic" => DWMSBT_TRANSIENTWINDOW,
+        "mica" => DWMSBT_MAINWINDOW,
+        _ => DWMSBT_NONE,
+    };
+    let is_clear = glass == "clear";
+    let needs_alpha = is_clear || backdrop != DWMSBT_NONE;
+
+    let bg = if needs_alpha {
+        tauri::window::Color(0, 0, 0, 0)
+    } else if light {
+        tauri::window::Color(250, 250, 250, 255)
+    } else {
+        tauri::window::Color(23, 23, 23, 255)
+    };
+    let _ = w.set_background_color(Some(bg));
+
+    if let Ok(hwnd) = w.hwnd() {
+        let raw = hwnd.0 as *mut core::ffi::c_void;
+        let dark: i32 = if light { 0 } else { 1 };
+        // COLORREF au format 0x00BBGGRR : liseré neutre ou assorti au thème (remplace la bordure d'accent Windows).
+        let border: u32 = match border_rgb {
+            Some((r, g, b)) => ((b as u32) << 16) | ((g as u32) << 8) | (r as u32),
+            None => {
+                if light {
+                    0x00D8D4D4
+                } else {
+                    0x00282828
+                }
+            }
+        };
+        unsafe {
+            // Rend la bande de redimensionnement haute de Tauri visuellement invisible (sans couper le WebView2),
+            // tout en gardant le redimensionnement par le bord supérieur.
+            let class_w: Vec<u16> = "TAURI_DRAG_RESIZE_BORDERS\0".encode_utf16().collect();
+            let drag = FindWindowExW(raw, core::ptr::null_mut(), class_w.as_ptr(), core::ptr::null());
+            if !drag.is_null() {
+                let st = GetWindowLongPtrW(drag, GWL_STYLE);
+                if (st & WS_CLIPSIBLINGS) != 0 {
+                    SetWindowLongPtrW(drag, GWL_STYLE, st & !WS_CLIPSIBLINGS);
+                }
+                let ex = GetWindowLongPtrW(drag, GWL_EXSTYLE);
+                if (ex & WS_EX_LAYERED) == 0 {
+                    SetWindowLongPtrW(drag, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+                    SetLayeredWindowAttributes(drag, 0, 1, LWA_ALPHA);
+                    SetWindowPos(
+                        drag,
+                        core::ptr::null_mut(),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    );
+                }
+            }
+
+            DwmSetWindowAttribute(
+                raw,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                (&dark as *const i32).cast(),
+                core::mem::size_of::<i32>() as u32,
+            );
+            DwmSetWindowAttribute(
+                raw,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&DWMWCP_ROUND as *const u32).cast(),
+                core::mem::size_of::<u32>() as u32,
+            );
+            DwmSetWindowAttribute(
+                raw,
+                DWMWA_CAPTION_COLOR,
+                (&DWMWA_COLOR_NONE as *const u32).cast(),
+                core::mem::size_of::<u32>() as u32,
+            );
+            DwmSetWindowAttribute(
+                raw,
+                DWMWA_BORDER_COLOR,
+                (&border as *const u32).cast(),
+                core::mem::size_of::<u32>() as u32,
+            );
+
+            if is_clear {
+                // Mode Transparent : vraie transparence par pixel laissant voir le bureau et les fenêtres derrière Ka.
+                let _ = w.set_effects(None);
+                DwmSetWindowAttribute(
+                    raw,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    (&DWMSBT_NONE as *const u32).cast(),
+                    core::mem::size_of::<u32>() as u32,
+                );
+                let none = Margins {
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                };
+                DwmExtendFrameIntoClientArea(raw, &none);
+                let region = CreateRectRgn(0, 0, -1, -1);
+                let clear_bb = DwmBlurBehind {
+                    flags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+                    enable: 1,
+                    rgn_blur: region,
+                    transition_on_maximized: 0,
+                };
+                DwmEnableBlurBehindWindow(raw, &clear_bb);
+                if !region.is_null() {
+                    DeleteObject(region);
+                }
+            } else if backdrop != DWMSBT_NONE {
+                // Mode Glace (Acrylique) ou Voile doux (Mica) via DWM natif Windows 11.
+                let off_blur = DwmBlurBehind {
+                    flags: DWM_BB_ENABLE,
+                    enable: 0,
+                    rgn_blur: core::ptr::null_mut(),
+                    transition_on_maximized: 0,
+                };
+                DwmEnableBlurBehindWindow(raw, &off_blur);
+                let full = Margins {
+                    left: -1,
+                    right: -1,
+                    top: -1,
+                    bottom: -1,
+                };
+                DwmExtendFrameIntoClientArea(raw, &full);
+                let hr = DwmSetWindowAttribute(
+                    raw,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    (&backdrop as *const u32).cast(),
+                    core::mem::size_of::<u32>() as u32,
+                );
+                if hr != 0 {
+                    // Repli Windows 10 lorsque DWMWA_SYSTEMBACKDROP_TYPE n'est pas disponible.
+                    let _ = w.set_effects(
+                        tauri::window::EffectsBuilder::new()
+                            .effect(tauri::window::Effect::Acrylic)
+                            .build(),
+                    );
+                }
+            } else {
+                let _ = w.set_effects(None);
+                let off_blur = DwmBlurBehind {
+                    flags: DWM_BB_ENABLE,
+                    enable: 0,
+                    rgn_blur: core::ptr::null_mut(),
+                    transition_on_maximized: 0,
+                };
+                DwmEnableBlurBehindWindow(raw, &off_blur);
+                DwmSetWindowAttribute(
+                    raw,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    (&DWMSBT_NONE as *const u32).cast(),
+                    core::mem::size_of::<u32>() as u32,
+                );
+                let none = Margins {
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                };
+                DwmExtendFrameIntoClientArea(raw, &none);
+            }
+        }
+    }
+}
+#[cfg(target_os = "macos")]
+fn style_window(
+    w: &tauri::WebviewWindow,
+    light: bool,
+    glass: &str,
+    _border_rgb: Option<(u8, u8, u8)>,
+) {
+    let effect = match glass {
+        "acrylic" => Some(tauri::window::Effect::HudWindow),
+        "mica" => Some(tauri::window::Effect::UnderWindowBackground),
+        _ => None,
+    };
+    let needs_alpha = glass == "clear" || effect.is_some();
+    let bg = if needs_alpha {
+        tauri::window::Color(0, 0, 0, 0)
+    } else if light {
+        tauri::window::Color(250, 250, 250, 255)
+    } else {
+        tauri::window::Color(23, 23, 23, 255)
+    };
+    let _ = w.set_background_color(Some(bg));
+    let _ = w.set_effects(effect.map(|e| tauri::window::EffectsBuilder::new().effect(e).build()));
+}
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn style_window(
+    _w: &tauri::WebviewWindow,
+    _light: bool,
+    _glass: &str,
+    _border_rgb: Option<(u8, u8, u8)>,
+) {
+}
+
 fn focus(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -759,6 +1075,9 @@ fn main() {
                 engine,
                 base,
             }));
+            if let Some(w) = app.get_webview_window("main") {
+                style_window(&w, false, "off", None);
+            }
             let _ = app
                 .global_shortcut()
                 .register("CommandOrControl+Shift+Space");

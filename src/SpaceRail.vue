@@ -2,9 +2,10 @@
 // La barre latérale, d'après celle de Fluid Functionalism : repliée au repos, elle s'élargit au survol
 // par-dessus la page et montre les noms et l'arbre des dossiers. On peut la garder ouverte.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ChevronRight, Layers3, Lock, Moon, Palette, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Settings, Sun, Trash2, Waypoints } from "@lucide/vue";
+import { ChevronRight, Layers3, Lock, Moon, Palette, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Settings, Sun, Trash2, Volume2, VolumeX, Waypoints } from "@lucide/vue";
 import { ContextMenuRoot, ContextMenuTrigger, ContextMenuPortal, ContextMenuContent, ContextMenuItem } from "reka-ui";
 import { light, toggleTheme } from "./theme";
+import { kokoroReady, voiceMuted, toggleVoiceMute } from "./speech";
 import { spaceColor, type Space } from "./api";
 import AppearancePicker from "./AppearancePicker.vue";
 import FluidScroll from "./FluidScroll.vue";
@@ -263,6 +264,16 @@ onBeforeUnmount(() => {
         </button>
         <button class="item rail-tool gear-button" :aria-label="t('settings.title')" :class="{ open: settings }" @click="emit('settings')">
           <span class="tile"><Settings :size="17" aria-hidden="true" /></span><span class="label">{{ t("settings.title") }}</span>
+        </button>
+        <button
+          v-if="kokoroReady"
+          class="item rail-tool voice-toggle"
+          :aria-label="voiceMuted ? t('rail.unmuteVoice') : t('rail.muteVoice')"
+          :aria-pressed="voiceMuted"
+          @click="toggleVoiceMute"
+        >
+          <span class="tile"><VolumeX v-if="voiceMuted" :size="17" aria-hidden="true" /><Volume2 v-else :size="17" aria-hidden="true" /></span>
+          <span class="label">{{ voiceMuted ? t("rail.unmuteVoice") : t("rail.muteVoice") }}</span>
         </button>
         <button class="item rail-tool" :aria-label="light ? t('rail.darkMode') : t('rail.lightMode')" @click="toggleTheme">
           <span class="tile"><Moon v-if="light" :size="17" aria-hidden="true" /><Sun v-else :size="17" aria-hidden="true" /></span><span class="label">{{ light ? t("rail.darkMode") : t("rail.lightMode") }}</span>

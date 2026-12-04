@@ -351,6 +351,22 @@ impl Engine {
         let mut pool = self.pool.lock().map_err(|_| "Moteur indisponible")?;
         self.worker_locked(req, &mut pool)
     }
+    pub fn speak(&self, text: &str, voice: &str, lang: &str, speed: f32) -> Result<Value> {
+        if !self.installed("kokoro") {
+            return Err("Installe la voix locale Kokoro dans Modèles locaux.".into());
+        }
+        let clipped: String = text.trim().chars().take(4000).collect();
+        if clipped.is_empty() {
+            return Ok(json!({"audio": "", "sampleRate": 24000, "duration": 0.0}));
+        }
+        self.worker(json!({
+            "op": "speak",
+            "text": clipped,
+            "voice": voice,
+            "lang": lang,
+            "speed": speed.clamp(0.6, 1.6),
+        }))
+    }
     fn worker_locked(&self, mut req: Value, pool: &mut Pool) -> Result<Value> {
         req["resources"] = json!(self.resources);
         req["models"] = json!(self.models);

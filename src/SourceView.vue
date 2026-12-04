@@ -180,9 +180,14 @@ onBeforeUnmount(() => {
     :class="{ panel }"
     :aria-label="t('source.label')"
   >
-    <button class="back" @click="emit('close')">
-      <ArrowLeft aria-hidden="true" />{{ panel ? t("source.close") : t("common.back") }}
-    </button>
+    <header class="doc-bar">
+      <button class="back" @click="emit('close')">
+        <ArrowLeft :size="14" aria-hidden="true" />{{ panel ? t("source.close") : t("common.back") }}
+      </button>
+      <div v-if="$slots.actions" class="doc-bar-actions">
+        <slot name="actions" />
+      </div>
+    </header>
     <VoiceActivity
       v-if="(active || status === 'pending') && !doc && active"
       :active="!!active"

@@ -26,7 +26,7 @@ onBeforeUnmount(() => stop?.());
 <template>
   <header class="windowbar" data-tauri-drag-region>
     <button class="brand" :aria-label="t('ui.brandHome')" @click="emit('home')">
-      Ka<span class="worddot" aria-hidden="true">.</span>
+      <img src="../src-tauri/icons/icon.png" width="23" height="23" alt="" class="brand-avatar" /> Ka<span class="worddot" aria-hidden="true">.</span>
     </button>
     <div class="drag-space" data-tauri-drag-region></div>
     <div class="window-controls">

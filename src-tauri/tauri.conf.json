@@ -17,7 +17,7 @@
         "height": 740,
         "minWidth": 580,
         "minHeight": 430,
-        "backgroundColor": "#101010",
+        "transparent": true,
         "decorations": false,
         "dragDropEnabled": true
       }
@@ -33,9 +33,10 @@
     "copyright": "© 2026 Ka",
     "shortDescription": "A private second brain that runs on your computer",
     "targets": ["nsis"],
-    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "icon": ["icons/icon.ico", "icons/icon.png", "icons/icon.icns"],
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
         "installMode": "currentUser",
         "languages": ["English", "French"]
       }

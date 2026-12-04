@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EntryOrb from "./EntryOrb.vue";
+import VaultSlider, { type SliderState } from "./VaultSlider.vue";
 import {
   computed,
   watch,
@@ -25,7 +27,8 @@ import {
 import VoiceActivity from "./VoiceActivity.vue";
 import HorizonField from "./HorizonField.vue";
 import DepositRow from "./DepositRow.vue";
-import { ArrowLeft, Mic, Square, Paperclip, FolderOpen, Lock, LayoutDashboard, ListChecks, Pencil, Trash2, FileText, ListTodo, NotebookPen, Lightbulb, Table2, GanttChart, ChartColumn, Languages } from "@lucide/vue";
+import MagicText from "./MagicText.vue";
+import { ArrowLeft, Mic, Square, Paperclip, FolderOpen, Lock, LayoutDashboard, ListChecks, Pencil, Trash2, FileText, ListTodo, NotebookPen, Lightbulb, Table2, GanttChart, ChartColumn, Languages, KeyRound, ArchiveRestore, LifeBuoy, Volume2, VolumeX } from "@lucide/vue";
 import Overview from "./Overview.vue";
 import ReviewView from "./ReviewView.vue";
 import AssistView from "./AssistView.vue";
@@ -43,15 +46,37 @@ import TitleBar from "./TitleBar.vue";
 import SpaceRail, { type Counts } from "./SpaceRail.vue";
 import AppearancePicker from "./AppearancePicker.vue";
 import SpaceMark from "./SpaceMark.vue";
+import SpacePicker from "./SpacePicker.vue";
 import GraphView from "./GraphView.vue";
 import Onboarding from "./Onboarding.vue";
 import { looksLikeQuestion, assistKind, visualKind, type AssistKind } from "./intent";
-import { t, num, errorText, serverText, locale, locales, setLocale, type Locale } from "./i18n";
+import { t, num, errorText, serverText, locale, locales, setLocale } from "./i18n";
 import { entityLabel } from "./entityText";
+import {
+  kokoroReady,
+  speaking,
+  synthesizing,
+  voiceMuted,
+  refreshKokoroReady,
+  speakText,
+  stopSpeaking,
+  toggleVoiceMute,
+} from "./speech";
 type Opened = { session: string; path: string; phrase?: string; items: Item[] };
 // L'IA rédige dans la langue de l'interface : le cœur la connaît dès le lancement et à chaque changement.
 watch(locale, (code) => void call("locale_set", { locale: code }).catch(() => undefined), { immediate: true });
 const remembered = ref(false);
+const slider = ref<InstanceType<typeof VaultSlider>>(),
+  sliderState = ref<SliderState>("idle"),
+  orbEnergy = ref(0),
+  orbBurst = ref(0),
+  gateVisible = ref(true),
+  openingGate = ref(false),
+  workspaceHold = ref(false),
+  vaultEntered = ref(false),
+  portalFlash = ref(false);
+let unlockRevealTimer: ReturnType<typeof setTimeout> | undefined;
+let gateCleanupTimer: ReturnType<typeof setTimeout> | undefined;
 const session = ref(""),
   path = ref(""),
   exists = ref(false),
@@ -162,6 +187,11 @@ async function runAssist(kind: AssistKind, request: string, spoken = false) {
     const result = await api<Assist>("assist", { kind, request, id });
     if (token !== session.value || activeDraft !== id) return;
     draft.value = result;
+    const spokenDraft = result.lines
+      .filter((l) => !l.heading && l.text)
+      .map((l) => l.text)
+      .join(". ");
+    if (spokenDraft) void speakText(spokenDraft, { auto: true });
     if (request === text.value.trim()) text.value = "";
     mode.value = null;
   } catch (e) {
@@ -410,11 +440,7 @@ async function move(id: string, target: string | null, confirm = false) {
     notice.value = t("app.movedOut");
   }
 }
-async function moveItem(id: string, event: Event) {
-  const select = event.target as HTMLSelectElement;
-  const target = select.value || null;
-  // La liste ne change qu'une fois le déplacement accepté.
-  select.value = items.value.find((i) => i.id === id)?.space ?? "";
+async function moveTo(id: string, target: string | null) {
   try {
     await move(id, target);
   } catch (e) {
@@ -456,20 +482,30 @@ async function pasteImage(event: ClipboardEvent) {
 }
 const sign = { "+": "+", "-": "−", "*": "×", "/": "÷" };
 const amount = (n: number) => num(n, { maximumFractionDigits: 2 });
-// Annoncée aux lecteurs d'écran quand la réponse arrive, sans déplacer le focus.
-const answerSpoken = computed(() => {
+const answerReadout = computed(() => {
   const a = answer.value;
   if (!a) return "";
-  const text =
-    a.mode === "calcul" && a.calc
-      ? t("app.calcResult", { n: a.calc.result })
-      : a.mode === "answer"
-        ? a.lines.map((l) => l.text).join(" ")
-        : a.written
-          ? a.written.lines.map((l) => l.text).join(" ")
-          : serverText(a.summary ?? "");
+  if (a.mode === "calcul" && a.calc) return t("app.calcResult", { n: amount(a.calc.result) });
+  if (a.mode === "answer") return a.lines.map((l) => l.text).join(" ");
+  if (a.written) return a.written.lines.map((l) => l.text).join(" ");
+  return serverText(a.summary ?? "");
+});
+// Annoncée aux lecteurs d'écran quand la réponse arrive, sans déplacer le focus.
+const answerSpoken = computed(() => {
+  const text = answerReadout.value;
   return text ? t("app.answerReady", { text }) : "";
 });
+function readCurrentAnswer() {
+  if (!kokoroReady.value) {
+    showSettings("modeles");
+    return;
+  }
+  if (speaking.value || synthesizing.value) {
+    stopSpeaking();
+    return;
+  }
+  if (answerReadout.value) void speakText(answerReadout.value);
+}
 const writtenLabels = computed(() => ({
   check: t("app.writtenCheck"),
   near: t("app.writtenNear"),
@@ -561,43 +597,108 @@ async function chooseDir(restore = false) {
   }
 }
 async function unlock(useKeychain = false) {
-  if (busy.value) return;
+  if (busy.value || openingGate.value) return;
+  if (!useKeychain && !password.value.trim()) {
+    slider.value?.bounceError();
+    document.querySelector<HTMLInputElement>("#secret")?.focus();
+    return;
+  }
   busy.value = exists.value ? t("app.busyOpening") : t("app.busyCreating");
+  sliderState.value = "unlocking";
   error.value = "";
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  // Glissement fluide de gauche à droite garanti (même avec Entrée ou le trousseau), en parallèle du déchiffrement.
+  const glide = slider.value ? slider.value.glideToLock(620) : Promise.resolve();
   try {
-    const r = await call<Opened>(
-      useKeychain
-        ? "keychain"
-        : restoreTarget.value
-          ? "restore"
-          : exists.value
-            ? "unlock"
-            : "create",
-      {
-        path: path.value,
-        password: password.value,
-        recovery: recovery.value,
-        target: restoreTarget.value,
-      },
-    );
+    const [r] = await Promise.all([
+      call<Opened>(
+        useKeychain
+          ? "keychain"
+          : restoreTarget.value
+            ? "restore"
+            : exists.value
+              ? "unlock"
+              : "create",
+        {
+          path: path.value,
+          password: password.value,
+          recovery: recovery.value,
+          target: restoreTarget.value,
+        },
+      ),
+      glide,
+    ]);
+    sliderState.value = "unlocked";
+    orbBurst.value++;
     password.value = "";
-    session.value = r.session;
-    path.value = r.path;
-    items.value = r.items;
-    phrase.value = r.phrase ?? "";
-    savedPhrase.value = false;
     exists.value = true;
     restoreTarget.value = "";
     recovery.value = false;
     screen.value = "home";
     watchAt = 0;
-    if (!phrase.value) {
-      schedule(50);
-      await focusField();
-      offerGuide();
+
+    if (reduced || r.phrase) {
+      session.value = r.session;
+      path.value = r.path;
+      items.value = r.items;
+      phrase.value = r.phrase ?? "";
+      savedPhrase.value = false;
+      gateVisible.value = false;
+      openingGate.value = false;
+      workspaceHold.value = false;
+      vaultEntered.value = true;
+      sliderState.value = "idle";
+      orbEnergy.value = 0;
+      if (!phrase.value) {
+        schedule(50);
+        await focusField();
+        offerGuide();
+      }
+      return;
     }
+
+    // Monte l'espace de travail silencieusement derrière l'écran d'entrée pendant le clic d'ouverture,
+    // afin que les données SQLite soient déjà prêtes avant le fondu portail (zéro saccade, zéro saut).
+    workspaceHold.value = true;
+    vaultEntered.value = false;
+    gateVisible.value = true;
+    session.value = r.session;
+    path.value = r.path;
+    items.value = r.items;
+    phrase.value = "";
+    savedPhrase.value = false;
+
+    await new Promise((res) => setTimeout(res, 320));
+
+    // Enchaîne sur une seule frame GPU : le portail s'ouvre en même temps que le tableau de bord glisse en place.
+    await new Promise<void>((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+    openingGate.value = true;
+    workspaceHold.value = false;
+    vaultEntered.value = true;
+    portalFlash.value = true;
+
+    clearTimeout(unlockRevealTimer);
+    unlockRevealTimer = setTimeout(() => {
+      portalFlash.value = false;
+    }, 780);
+
+    clearTimeout(gateCleanupTimer);
+    gateCleanupTimer = setTimeout(() => {
+      gateVisible.value = false;
+      openingGate.value = false;
+      sliderState.value = "idle";
+      orbEnergy.value = 0;
+      schedule(50);
+      void focusField();
+      offerGuide();
+    }, 560);
   } catch (e) {
+    sliderState.value = "error";
+    orbEnergy.value = 0;
     fail(e);
+    window.setTimeout(() => {
+      if (sliderState.value === "error") sliderState.value = "idle";
+    }, 500);
   } finally {
     busy.value = "";
   }
@@ -664,6 +765,7 @@ function clearUI() {
   working = false;
   processing.value = false;
   cancelRecording();
+  stopSpeaking();
   session.value = "";
   text.value = "";
   items.value = [];
@@ -678,6 +780,15 @@ function clearUI() {
   lastTurn = undefined;
   phrase.value = "";
   password.value = "";
+  sliderState.value = "idle";
+  gateVisible.value = true;
+  openingGate.value = false;
+  workspaceHold.value = false;
+  vaultEntered.value = false;
+  portalFlash.value = false;
+  clearTimeout(unlockRevealTimer);
+  clearTimeout(gateCleanupTimer);
+  orbEnergy.value = 0;
   screen.value = "home";
   settings.value = false;
   menu.value = undefined;
@@ -704,6 +815,7 @@ async function lock() {
     await api("lock");
     clearUI();
     await inspect();
+    void refreshKokoroReady();
   } catch (e) {
     fail(e);
   }
@@ -713,6 +825,7 @@ async function focusField() {
   field.value?.focus();
 }
 function home() {
+  stopSpeaking();
   menu.value = undefined;
   settings.value = false;
   source.value = undefined;
@@ -724,7 +837,10 @@ function home() {
 watch(scope, () => (allDeposits.value = false));
 watch(
   screen,
-  (_, previous) => {
+  (next, previous) => {
+    if (previous === "answer" || previous === "assist") {
+      if (next !== previous) stopSpeaking();
+    }
     if (previous !== "doc") places[previous] = scroller.value?.scrollTop ?? 0;
     if (previous === "home") places.deposits = depositList.value?.scrollTop ?? 0;
   },
@@ -890,6 +1006,7 @@ async function submit(
       if (token !== session.value || activeQuestion !== request) return;
       answered.value = { id: request, space: asked, question: value, previous };
       answer.value = a;
+      if (answerReadout.value) void speakText(answerReadout.value, { auto: true });
       lastTurn = { scope: asked, question: a.understood ?? value, answer: (a.mode === "answer" ? a.lines : a.written?.kind === "check" ? a.written.lines : []).map((l) => l.text).join(" ") };
       earlyHits.value = [];
       earlyDraft.value = "";
@@ -1222,6 +1339,7 @@ onMounted(async () => {
   window.addEventListener("paste", pasteImage);
   try {
     await inspect();
+    void refreshKokoroReady();
     unsub.push(await listen<{ id: string; part: number; parts: number }>("assist-progress", ({ payload }) => {
       if (payload.id === activeDraft && screen.value === "assist" && payload.parts > 1)
         busy.value = t("app.busyReadingPart", { part: payload.part, parts: payload.parts });
@@ -1285,10 +1403,22 @@ onBeforeUnmount(() => {
   clearTimeout(countTimer);
   clearTimeout(workTimer);
   cancelRecording();
+  stopSpeaking();
 });
 </script>
 <template>
-  <div class="shell" :style="{ '--dock-height': dockHeight + 'px' }" :class="{ railed: session && !phrase, 'rail-pinned': railPinned && session && !phrase }" @click.self="menu = undefined">
+  <div
+    class="shell"
+    :style="{ '--dock-height': dockHeight + 'px' }"
+    :class="{
+      railed: session && !phrase,
+      'rail-pinned': railPinned && session && !phrase,
+      'vault-stage-hold': workspaceHold,
+      'vault-entered': vaultEntered,
+    }"
+    @click.self="menu = undefined"
+  >
+    <div v-if="portalFlash" class="vault-reveal-flash" aria-hidden="true" />
     <TitleBar @home="session && home()" @error="fail" />
     <Startup />
     <SpaceRail
@@ -1315,32 +1445,32 @@ onBeforeUnmount(() => {
       @settings="showSettings()"
     />
 
-    <div ref="scroller" class="scroll">
-    <main v-if="!session" class="entry">
-      <template v-if="ready"
-        ><div class="eyeline">
-          {{ exists ? t("app.encryptedVault") : t("app.firstOpen") }}
-        </div>
+    <div
+      v-if="!session || gateVisible"
+      class="entry-stage"
+      :class="{ 'is-opening': openingGate }"
+    >
+      <main class="entry entry-gate" :class="{ 'is-opening': openingGate }">
+      <template v-if="ready"><EntryOrb :energy="orbEnergy" :burst="orbBurst" />
+        <section class="entry-panel">
         <h1>
-          {{
-            restoreTarget
-              ? t("app.restoreVault")
-              : exists
-                ? t("app.openVault")
-                : t("app.createVault")
-          }}
+          <MagicText
+            :text="
+              restoreTarget
+                ? t('app.restoreVault')
+                : exists
+                  ? t('app.openVault')
+                  : t('app.createVault')
+            "
+          />
         </h1>
-        <p class="intro">
-          {{
-            exists
-              ? vaultName
-              : t("app.createIntro")
-          }}
+        <p v-if="!exists" class="intro">
+          <MagicText :text="t('app.createIntro')" />
         </p>
         <form @submit.prevent="unlock(false)">
-          <label for="secret">{{
-            recovery ? t("app.recoveryPhrase") : t("app.password")
-          }}</label>
+          <label for="secret">
+            <MagicText :text="recovery ? t('app.recoveryPhrase') : t('app.password')" />
+          </label>
           <input
             id="secret"
             v-model="password"
@@ -1357,44 +1487,61 @@ onBeforeUnmount(() => {
             autofocus
             :minlength="exists || recovery ? 1 : 10"
             spellcheck="false"
+            @keydown.enter.prevent="unlock(false)"
           />
-          <button class="primary" :disabled="!!busy">
-            {{
-              busy ||
-              (restoreTarget
-                ? t("app.restore")
+          <VaultSlider
+            ref="slider"
+            :state="sliderState"
+            :disabled="!!busy && sliderState === 'idle'"
+            :label="
+              restoreTarget
+                ? t('app.restore')
                 : exists
-                  ? t("app.unlock")
-                  : t("app.createVaultButton"))
-            }}
-          </button>
+                  ? t('app.slideUnlock')
+                  : t('app.createVaultButton')
+            "
+            :busy-label="busy || (exists ? t('app.busyOpening') : t('app.busyCreating'))"
+            :unlocked-label="t('app.vaultOpened')"
+            @progress="orbEnergy = $event"
+            @trigger="unlock(false)"
+          />
         </form>
-        <div class="entry-links">
-          <button v-if="remembered && !restoreTarget" @click="unlock(true)">
-            {{ t("app.openWithKeychain") }}</button
-          ><button @click="chooseDir(false)">
-            {{ exists ? t("app.switchVault") : t("app.chooseFolder") }}</button
-          ><button @click="chooseDir(true)">{{ t("app.restoreBackup") }}</button
-          ><button
+        <div v-fluid="{ items: 'button' }" class="entry-links">
+          <button v-if="remembered && !restoreTarget" class="entry-link-wide" @click="unlock(true)">
+            <KeyRound :size="14" aria-hidden="true" />
+            <MagicText :text="t('app.openWithKeychain')" />
+          </button>
+          <button @click="chooseDir(false)">
+            <FolderOpen :size="14" aria-hidden="true" />
+            <MagicText :text="exists ? t('app.switchVault') : t('app.chooseFolder')" />
+          </button>
+          <button @click="chooseDir(true)">
+            <ArchiveRestore :size="14" aria-hidden="true" />
+            <MagicText :text="t('app.restoreBackup')" />
+          </button>
+          <button
             v-if="exists"
+            class="entry-link-wide"
             @click="
               recovery = !recovery;
               password = '';
             "
           >
-            {{ recovery ? t("app.usePassword") : t("app.forgotPassword") }}
+            <KeyRound v-if="recovery" :size="14" aria-hidden="true" />
+            <LifeBuoy v-else :size="14" aria-hidden="true" />
+            <MagicText :text="recovery ? t('app.usePassword') : t('app.forgotPassword')" />
           </button>
         </div>
-        <small class="path">{{ path }}</small>
-        <label class="entry-language"
-          ><Languages :size="14" aria-hidden="true" /><span class="visually-hidden">{{ t("settings.languageTitle") }}</span
-          ><select :value="locale" @change="setLocale(($event.target as HTMLSelectElement).value as Locale)">
-            <option v-for="l in locales" :key="l.code" :value="l.code" :lang="l.code">{{ l.name }}</option>
-          </select></label
-        ></template
+        <div v-fluid="{ items: 'button', selected: 'button[aria-pressed=true]' }" class="entry-languages" role="group" :aria-label="t('settings.languageTitle')">
+          <Languages :size="15" aria-hidden="true"/>
+          <button v-for="l in locales" :key="l.code" :lang="l.code" :aria-pressed="locale === l.code" @click="setLocale(l.code)">{{l.name}}</button>
+        </div></section></template
       >
-    </main>
-    <main v-else-if="phrase" class="entry">
+      </main>
+    </div>
+
+    <div v-if="session" ref="scroller" class="scroll">
+    <main v-if="phrase" class="entry">
       <div class="eyeline">{{ t("app.recovery") }}</div>
       <h1>{{ t("app.keepWords") }}</h1>
       <p class="intro">{{ t("app.keepWordsIntro") }}</p>
@@ -1546,6 +1693,38 @@ onBeforeUnmount(() => {
               ><small v-else-if="l.verification === 'relecture'">{{ t("app.confirmedByReread") }}</small>
             </p>
           </div>
+          <div v-if="answerReadout" class="answer-voice-bar">
+            <button
+              type="button"
+              class="control"
+              :class="{ 'is-speaking': speaking || synthesizing }"
+              @click="readCurrentAnswer"
+            >
+              <Square v-if="speaking" :size="13" aria-hidden="true" />
+              <Volume2 v-else :size="14" aria-hidden="true" />
+              {{
+                synthesizing
+                  ? t("app.voicePreparing")
+                  : speaking
+                    ? t("app.stopListening")
+                    : kokoroReady
+                      ? t("app.listenAnswer")
+                      : t("app.installVoice")
+              }}
+            </button>
+            <button
+              v-if="kokoroReady"
+              type="button"
+              class="control voice-toggle"
+              :class="{ 'is-muted': voiceMuted }"
+              :aria-pressed="voiceMuted"
+              @click="toggleVoiceMute"
+            >
+              <VolumeX v-if="voiceMuted" :size="14" aria-hidden="true" />
+              <Volume2 v-else :size="14" aria-hidden="true" />
+              {{ voiceMuted ? t("app.unmuteVoice") : t("app.muteVoice") }}
+            </button>
+          </div>
           <p v-if="answer.coverage && (answer.coverage.waiting || answer.coverage.failed || answer.coverage.uncertain)" class="quiet">{{ t("app.coverage", { waiting: answer.coverage.waiting, failed: answer.coverage.failed, uncertain: answer.coverage.uncertain }) }}</p>
           <p v-if="answer.focusedSpace" class="quiet">{{ t("app.alsoChecked", { where: spaces.find(s => s.id === answer?.focusedSpace)?.path ?? t("app.topicSpace") }) }}</p>
           <p v-if="currentSpace?.sealed" class="quiet">{{ t("app.sealedNote", { path: currentSpace.path }) }}</p>
@@ -1630,6 +1809,7 @@ onBeforeUnmount(() => {
         @back="home"
         @source="(hit, event) => showSource(hit, event)"
         @save="saveDraft"
+        @install-voice="showSettings('modeles')"
       />
       <GraphView
         :key="scope"
@@ -1672,24 +1852,6 @@ onBeforeUnmount(() => {
         @home="home"
       />
       <main v-else-if="screen === 'doc'" class="reading">
-        <label class="space-move"
-          >{{ t("app.fileIn") }}
-          <select
-            :value="items.find((i) => i.id === documentId)?.space ?? ''"
-            @change="moveItem(documentId, $event)"
-          >
-            <option value="">{{ t("app.noSpace") }}</option>
-            <option v-for="s in spaces" :key="s.id" :value="s.id">
-              {{ s.path }}
-            </option>
-          </select></label
-        >
-        <button
-          class="control delete-doc"
-          @click="deleting = items.find((i) => i.id === documentId) ?? { id: documentId, title: t('app.thisItem'), kind: '', created: 0, status: 'ready', error: '' }"
-        >
-          <Trash2 :size="14" aria-hidden="true" />{{ t("app.deleteItem") }}
-        </button>
         <SourceView
           :id="documentId"
           :revision="revision"
@@ -1706,7 +1868,23 @@ onBeforeUnmount(() => {
           @ask="(q, id) => submit('ask', q, id)"
           @models="showSettings('modeles')"
           @error="fail"
-        />
+        >
+          <template #actions>
+            <SpacePicker
+              :spaces="spaces"
+              :model-value="items.find((i) => i.id === documentId)?.space ?? ''"
+              @select="(target) => moveTo(documentId, target)"
+            />
+            <button
+              class="control icon-only doc-delete"
+              :aria-label="t('app.deleteItem')"
+              :title="t('app.deleteItem')"
+              @click="deleting = items.find((i) => i.id === documentId) ?? { id: documentId, title: t('app.thisItem'), kind: '', created: 0, status: 'ready', error: '' }"
+            >
+              <Trash2 :size="14" aria-hidden="true" />
+            </button>
+          </template>
+        </SourceView>
       </main>
       <main v-else class="reading">
         <button class="back" @click="back"><ArrowLeft aria-hidden="true" />{{ t("common.back") }}</button>

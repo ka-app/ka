@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, Keyboard, Link2, X } from "@lucide/vue";
 import { verb } from "./relations";
 import type { Row } from "./review";
 import { t } from "./i18n";
+import FluidSelect from "./FluidSelect.vue";
 
 const props = defineProps<{ rows: Row[]; saving: boolean; active: boolean; empty: string; page?: number }>();
 const emit = defineEmits<{
@@ -85,9 +86,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", key));
           <small>{{ row.heading }}</small>
           <h2 v-if="row.type === 'rapprochement' && row.ends && row.choice">
             <button class="name-link" @click.stop="emit('entity', row.ends[0].id)">{{ row.ends[0].label }}</button>
-            <select v-model="row.choice.value" :aria-label="t('queue.relationBetween', { a: row.ends[0].label, b: row.ends[1].label })" @click.stop>
-              <option v-for="k in row.choice.options" :key="k" :value="k">{{ verb(k) }}</option>
-            </select>
+            <FluidSelect
+              v-model="row.choice.value"
+              :aria-label="t('queue.relationBetween', { a: row.ends[0].label, b: row.ends[1].label })"
+              :options="row.choice.options.map((k) => ({ value: k, label: verb(k) }))"
+            />
             <button class="name-link" @click.stop="emit('entity', row.ends[1].id)">{{ row.ends[1].label }}</button>
           </h2>
           <h2 v-else-if="row.type === 'lien' && row.ends">
