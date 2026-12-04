@@ -116,6 +116,20 @@ fn split_claims(text: &str) -> Vec<&str> {
     }
     parts
 }
+/// La phrase du passage qui partage le plus de mots avec l'affirmation (ou la question).
+fn best_sentence<'a>(query: &str, passage: &'a str) -> Option<&'a str> {
+    let sentences = split_claims(passage);
+    if sentences.len() < 2 {
+        return None;
+    }
+    let wanted: HashSet<String> = stem(query).split(' ').filter(|w| w.len() > 2).map(str::to_owned).collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let shared = |s: &str| stem(s).split(' ').filter(|w| wanted.contains(*w)).collect::<HashSet<_>>().len();
+    let best = (0..sentences.len()).rev().max_by_key(|&i| shared(sentences[i]))?;
+    (shared(sentences[best]) > 0).then_some(sentences[best])
+}
 /// La phrase du passage qui partage le plus de mots avec l'affirmation, avec ses deux voisines.
 /// mDeBERTa note mal une affirmation juste quand le passage porte beaucoup d'autres faits : sur le banc
 /// de la chaîne, 4 phrases recopiées sur 40 passaient dans un long passage contre 21 dans sa fenêtre.
@@ -291,12 +305,21 @@ pub(crate) fn best_cited(claim: &str, cited: &[usize], hits: &[Value]) -> Option
 }
 const MAX_REREADS: usize = 4;
 /// Une seconde lecture ne peut pas introduire un nom ou un nombre absent du passage.
+/// `aliases` associe un nom de la question à ses variantes reconnues dans le document (« Édimbourg » -> « Edinburgh »).
 pub(crate) fn names_and_numbers_present(claim: &str, passage: &str) -> bool {
+    names_and_numbers_present_with_aliases(claim, passage, &[], &[])
+}
+pub(crate) fn names_and_numbers_present_with_aliases(claim: &str, passage: &str, question_names: &[String], aliases: &[String]) -> bool {
     let digits = |t: &str| t.split(|c: char| !c.is_ascii_digit()).filter(|d| !d.is_empty()).map(str::to_owned).collect::<HashSet<_>>();
-    anchors(claim).iter().all(|name| has_word(passage, name)) && digits(claim).is_subset(&digits(passage))
+    let name_ok = |name: &String| has_name(passage, name)
+        || (question_names.contains(name) && aliases.iter().any(|a| has_name(passage, a)));
+    anchors(claim).iter().all(name_ok) && digits(claim).is_subset(&digits(passage))
 }
 /// `question` sert à relire une réponse réduite à sa valeur (« 64 m² ») : seule, elle ne s'affirme pas.
 pub fn cited_lines(e: &Engine, question: Option<&str>, text: &str, hits: &[Value], out: &mut Value, writer: &str) -> Result<Vec<Value>> {
+    cited_lines_with_aliases(e, question, text, hits, out, writer, &[], &[])
+}
+fn cited_lines_with_aliases(e: &Engine, question: Option<&str>, text: &str, hits: &[Value], out: &mut Value, writer: &str, question_names: &[String], aliases: &[String]) -> Result<Vec<Value>> {
     let marker = regex::Regex::new(r"\[\s*(P\s*\d+(?:\s*[,;]\s*P?\s*\d+)*)\s*\]")?;
     let number = regex::Regex::new(r"\d+")?;
     let mut lines = Vec::new();
@@ -378,7 +401,7 @@ pub fn cited_lines(e: &Engine, question: Option<&str>, text: &str, hits: &[Value
                     _ if bare => None,
                     _ => Some(claim.clone()),
                 };
-                if let Some(stated) = stated.filter(|_| names_and_numbers_present(&claim, &passage)) {
+                if let Some(stated) = stated.filter(|_| names_and_numbers_present_with_aliases(&claim, &passage, question_names, aliases)) {
                     rereads += 1;
                     if e.confirms(&passage, &stated, writer)? {
                         lines[ix]["verified"] = json!(true);
@@ -463,11 +486,11 @@ fn has_date(text: &str) -> bool {
 }
 /// Noms propres de la question : mots avec majuscule qui ne sont pas des mots de question.
 pub(crate) fn anchors(question: &str) -> Vec<String> {
-    const COMMON: &str = concat!("quel quelle quels quelles qui que quoi comment ou quand combien pourquoi est sont la le les un une des du de au aux dans pour sur avec chez et en ce cet cette ces mon ma mes ton ta tes son sa ses donne dis montre trouve retrouve rappelle peux peut tu il elle on nous vous je pdf vocal vocaux photo photos document documents dossier projet coffre janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre lundi mardi mercredi jeudi vendredi samedi dimanche monsieur madame ",
+    const COMMON: &str = concat!("quel quelle quels quelles qui que quoi comment ou quand combien pourquoi est sont la le les un une des du de au aux dans pour sur avec chez et en ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs donne dis montre trouve retrouve rappelle rappelle-moi peux peut faut doit faut-il peut-on est-ce doit-on a-t-il a-t-on y-a-t-il tu il elle on nous vous je pdf vocal vocaux photo photos document documents dossier projet coffre janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre lundi mardi mercredi jeudi vendredi samedi dimanche monsieur madame ",
         // Mots qui ouvrent souvent une phrase de réponse (« Avant le 29 mai, … ») : pas des noms.
-        "avant apres depuis pendant selon lors entre sous vers jusqu jusque aucun aucune chaque tous toutes oui non ",
+        "avant apres depuis pendant selon lors entre sous vers jusqu jusque aucun aucune chaque tous toutes oui non voici voila part aller retour ",
         // Les mots de question anglais ne sont pas des noms propres (« Which doctor… ? »).
-        "what which who whom whose when where why how does did can could would should will the this that these those there their they and for with from about please tell show find give list january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday mister");
+        "what which who whom whose when where why how does did can could would should will the this that these those there their they them my our your his her its and for with from about please tell show find give list january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday mister");
     let common: HashSet<&str> = COMMON.split(' ').collect();
     let mut found = Vec::new();
     for word in question.split(|c: char| !(c.is_alphanumeric() || c == '-')) {
@@ -550,6 +573,142 @@ fn anchor_reason(v: &Vault, hit: &Value, names: &[String]) -> Result<Option<&'st
         }
     }
     Ok(None)
+}
+/// Dans un courriel ou un PDF en plusieurs morceaux, le premier morceau porte l'en-tête (objet, destination,
+/// destinataire) qui vaut pour tout le document : un morceau suivant qui donne un prix, un siège ou un délai
+/// appartient bien à ce sujet.
+fn header_anchored(v: &Vault, hit: &Value, names: &[String]) -> Result<bool> {
+    if !matches!(hit["kind"].as_str(), Some("courriel" | "pdf")) || names.is_empty() {
+        return Ok(false);
+    }
+    let first: Option<String> = v.db.prepare_cached("SELECT text FROM chunks WHERE item=?1 ORDER BY ord LIMIT 1")?
+        .query_row([hit["id"].as_str()], |r| r.get(0)).optional()?;
+    Ok(first.is_some_and(|t| names.iter().any(|n| has_name(&t, n))))
+}
+/// Contrôle déterministe « même personne, même moment » : évite d'attribuer à l'utilisateur un fait
+/// explicitement rattaché à un proche (papa/maman/enfant…), une autre année pour « l'an prochain »,
+/// ou une période vague/à planifier présentée comme un rendez-vous fixé.
+pub(crate) fn person_and_time_ok(question: &str, title: &str, passage: &str, claim: &str) -> std::result::Result<(), &'static str> {
+    const KINSHIP: &[&[&str]] = &[
+        &["papa", "pere", "dad", "father"],
+        &["maman", "mere", "mom", "mum", "mother"],
+        &["fils", "son"],
+        &["fille", "daughter"],
+        &["frere", "brother"],
+        &["soeur", "sister"],
+        &["mari", "epoux", "husband"],
+        &["femme", "epouse", "wife"],
+        &["conjoint", "conjointe", "compagnon", "compagne", "partner"],
+    ];
+    let tokens = |s: &str| -> Vec<String> {
+        normalize(s).replace(['’', '\''], " ")
+            .split(|c: char| !(c.is_alphanumeric() || c == '-'))
+            .filter(|w| !w.is_empty()).map(str::to_owned).collect()
+    };
+    let roles_in = |toks: &[String]| -> Vec<usize> {
+        KINSHIP.iter().enumerate()
+            .filter(|(_, g)| toks.iter().any(|w| g.contains(&w.as_str())))
+            .map(|(i, _)| i).collect()
+    };
+    let has_self_pronoun = |toks: &[String]| -> bool {
+        let is_kin = |w: &str| KINSHIP.iter().any(|g| g.contains(&w));
+        for (i, w) in toks.iter().enumerate() {
+            if matches!(w.as_str(), "moi" | "je" | "j" | "me" | "i") {
+                return true;
+            }
+            if matches!(w.as_str(), "mon" | "ma" | "mes" | "my") {
+                let next_is_kin = toks.get(i + 1).is_some_and(|n| is_kin(n));
+                if !next_is_kin {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+
+    let q_toks = tokens(question);
+    let p_toks = tokens(passage);
+    let t_toks = tokens(title);
+    let q_roles = roles_in(&q_toks);
+    let p_roles = roles_in(&p_toks);
+    let mut pt_roles = p_roles.clone();
+    for r in roles_in(&t_toks) {
+        if !pt_roles.contains(&r) { pt_roles.push(r); }
+    }
+    let p_self = has_self_pronoun(&p_toks);
+    let q_self = q_roles.is_empty() && has_self_pronoun(&q_toks);
+
+    // 1a. Question sur un proche (« maman », « mon père ») : si le document ne le nomme pas et parle
+    // explicitement de « moi » ou d'un autre proche, refus.
+    if !q_roles.is_empty() && !q_roles.iter().any(|r| pt_roles.contains(r)) && (p_self || !p_roles.is_empty()) {
+        return Err("autre personne");
+    }
+    // 1b. Question à la 1re personne (« mon rendez-vous », « pour moi ») : si le passage ne parle pas de
+    // « moi/je » alors que son texte ou son titre désigne un proche (« papa santé », « Gérard (papa) »), refus.
+    if q_self && !p_self && !pt_roles.is_empty() {
+        return Err("autre personne");
+    }
+    // 1c. Document explicitement nominatif (« Patient : Malo », « Enfant : Inès ») : si la question ne cite
+    // pas ce prénom et demande pour soi (« mon / ma / moi ») ou pour un proche non nommé dans le document, refus.
+    static NAMED_PATIENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?im)\b(?:patient|patiente|enfant|eleve|élève)\s*:\s*(?:m\.|mme|mr|dr)?\s*([A-ZÀ-ÖØ-Þ][\p{L}-]{2,})").unwrap()
+    });
+    if let Some(cap) = NAMED_PATIENT.captures(passage) {
+        let patient = normalize(&cap[1]);
+        if !has_name(question, &patient)
+            && (q_self || (!q_roles.is_empty() && !q_roles.iter().any(|r| pt_roles.contains(r))))
+        {
+            return Err("autre personne");
+        }
+    }
+
+    // 2. Même année : année explicite dans la question, ou « l'an prochain » face à une date de l'année du document.
+    static YEAR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\b((?:19|20)\d{2})\b").unwrap());
+    let years = |s: &str| -> Vec<i32> {
+        YEAR.captures_iter(s).filter_map(|c| c[1].parse::<i32>().ok()).collect()
+    };
+    let q_years = years(question);
+    let c_years = years(claim);
+    let p_years = years(&format!("{title}\n{passage}"));
+    if !q_years.is_empty() && !c_years.is_empty() {
+        let any_q_in_source = q_years.iter().any(|y| p_years.contains(y));
+        if !any_q_in_source && c_years.iter().all(|y| !q_years.contains(y)) {
+            return Err("autre année");
+        }
+    }
+    let q_norm = normalize(question).replace('’', "'");
+    let asks_next_year = ["an prochain", "annee prochaine", "next year"].iter().any(|k| q_norm.contains(k));
+    if asks_next_year {
+        let p_norm = normalize(&format!("{title}\n{passage}")).replace('’', "'");
+        let source_says_next = ["an prochain", "annee prochaine", "next year"].iter().any(|k| p_norm.contains(k));
+        if !source_says_next && !c_years.is_empty() {
+            // L'en-tête (titre + première ligne) porte souvent la date de rédaction du document.
+            let header = format!("{title}\n{}", passage.lines().next().unwrap_or(""));
+            let doc_years = years(&header);
+            if let Some(&doc_year) = doc_years.iter().max() {
+                if c_years.iter().all(|&y| y <= doc_year) && !p_years.contains(&(doc_year + 1)) {
+                    return Err("autre année");
+                }
+            }
+        }
+    }
+
+    // 3. Rendez-vous / date à planifier (« à prendre », « il faudra reprendre rendez-vous ») : pas une date fixée.
+    if asks_when(question) && !has_date(claim) {
+        let p_norm = normalize(passage).replace('’', "'");
+        let tentative_markers = [
+            "a prendre", "a planifier", "a fixer", "a caler",
+            "pas encore pris", "pas encore fixe", "pas fixe",
+            "il faudrait", "faudra reprendre", "penser a prendre", "reprendre rendez-vous",
+            "a confirmer", "pas confirme",
+            "not booked", "not yet scheduled", "to schedule", "to be scheduled",
+        ];
+        if tentative_markers.iter().any(|k| p_norm.contains(k)) {
+            return Err("date non fixée");
+        }
+    }
+
+    Ok(())
 }
 #[cfg(test)]
 mod anchor_tests {
@@ -1006,19 +1165,26 @@ fn candidates(v: &Vault, e: &Engine, question: &str, exclude: Option<&str>, scop
 }
 
 /// Passages sur un sujet, les plus pertinents d'abord : pour les résumés et les conseils, sans seuil de réponse.
-/// Notes du classeur : le passage entier et, pour un long passage, la fenêtre la plus proche de la question.
-/// BGE note bas un passage qui mêle beaucoup de sujets (une fiche santé, un bail entier) même quand une de
-/// ses lignes répond exactement (« Allergie : pénicilline » à 0,004) : la meilleure des deux notes compte.
+/// Notes du classeur : le passage (avec son titre) et, pour un passage de plusieurs lignes,
+/// la ligne la plus proche de la question. BGE note bas un passage qui mêle beaucoup de sujets
+/// (une fiche santé, un bail, un courriel) ou dont le sujet est dans le titre (« club escalade ») :
+/// la meilleure des deux notes compte.
 fn rank_scores(e: &Engine, question: &str, hits: &[Value]) -> Result<Vec<f64>> {
     let asked = keywords(question).join(" ");
-    let windows: Vec<(usize, String)> = hits.iter().enumerate()
-        .filter_map(|(i, h)| Some((i, focus_window(&asked, h["text"].as_str()?)?)))
+    let base: Vec<String> = hits.iter()
+        .map(|h| titled(h["title"].as_str().unwrap_or(""), h["text"].as_str().unwrap_or("")))
         .collect();
-    let mut texts: Vec<&str> = hits.iter().map(|h| h["text"].as_str().unwrap_or("")).collect();
-    texts.extend(windows.iter().map(|(_, w)| w.as_str()));
+    let extras: Vec<(usize, String)> = hits.iter().enumerate()
+        .filter_map(|(i, h)| {
+            let line = best_sentence(&asked, h["text"].as_str()?)?;
+            Some((i, titled(h["title"].as_str().unwrap_or(""), line)))
+        })
+        .collect();
+    let mut texts: Vec<&str> = base.iter().map(String::as_str).collect();
+    texts.extend(extras.iter().map(|(_, w)| w.as_str()));
     let mut scores: Vec<f64> = serde_json::from_value(e.worker(json!({"op":"rank","question":question,"texts":texts}))?)?;
-    let extra = scores.split_off(hits.len());
-    for ((i, _), s) in windows.iter().zip(extra) {
+    let extra_scores = scores.split_off(hits.len());
+    for ((i, _), s) in extras.iter().zip(extra_scores) {
         scores[*i] = scores[*i].max(s);
     }
     Ok(scores)
@@ -1178,9 +1344,10 @@ fn search_scope(
         let mut rest = Vec::new();
         for mut hit in hits {
             let reason=if names.is_empty(){None}else{anchor_reason(v,&hit,&names)?};
-            if reason==Some("autre passage"){indirect_only=true;}
-            if calibration_trace {hit["anchor"]=json!(reason);}
-            if matches!(reason,Some("passage"|"titre")) {
+            let from_header = reason == Some("autre passage") && header_anchored(v, &hit, &names)?;
+            if reason == Some("autre passage") && !from_header { indirect_only = true; }
+            if calibration_trace { hit["anchor"] = json!(if from_header { Some("en-tête") } else { reason }); }
+            if matches!(reason,Some("passage"|"titre")) || from_header {
                 first.push(hit);
             } else {
                 rest.push(hit);
@@ -1284,7 +1451,9 @@ fn search_scope(
         return Ok(out);
     }
     let text = markers_at_end(&text);
-    let lines = match cited_lines(e, Some(question), &text, context, &mut out, &writer) {
+    // Sans le premier mot : sa majuscule ne dit pas que c'est un nom (« Rappelle-moi… »).
+    let base_question_names = anchors(crate::assist::after_first_word(question.trim_start()));
+    let lines = match cited_lines_with_aliases(e, Some(question), &text, context, &mut out, &writer, &base_question_names, &aliases) {
         Ok(lines) => lines,
         Err(err) => {
             out["fallback"] = json!(format!("Vérification locale indisponible. {err}"));
@@ -1292,21 +1461,31 @@ fn search_scope(
         }
     };
     let mut lines = lines;
-    // Sans le premier mot : sa majuscule ne dit pas que c'est un nom (« Rappelle-moi… »).
-    let mut question_names = anchors(crate::assist::after_first_word(question.trim_start()));
+    let mut question_names = base_question_names;
     if !question_names.is_empty() {
         question_names.extend(aliases.iter().cloned());
     }
     for line in lines.iter_mut() {
         let Some(i) = line["index"].as_u64() else { continue };
-        if !numbers_bound(question, line["text"].as_str().unwrap_or(""), context[i as usize]["text"].as_str().unwrap_or("")) {
+        let claim_text = line["text"].as_str().unwrap_or("").to_owned();
+        let hit = &context[i as usize];
+        let hit_title = hit["title"].as_str().unwrap_or("");
+        let hit_text = hit["text"].as_str().unwrap_or("");
+        if !numbers_bound(question, &claim_text, hit_text) {
             line["verified"] = json!(false);
             line["copied"] = json!(false);
             line["verification"] = json!("nombre d'une autre mention");
         }
+        // Contrôle « même personne, même moment » (proche vs 1re personne, autre année, date non fixée).
+        if line["verified"] == true {
+            if let Err(reason) = person_and_time_ok(question, hit_title, hit_text, &claim_text) {
+                line["verified"] = json!(false);
+                line["copied"] = json!(false);
+                line["verification"] = json!(reason);
+            }
+        }
         // La question nomme quelqu'un ou quelque chose : la source citée doit en parler (« projet Ambre » ne se
         // prouve pas avec le passage du projet Cobalt).
-        let hit = &context[i as usize];
         if !question_names.is_empty() && line["verified"] == true && !names_in_document(v, hit, &question_names)? {
             line["verified"] = json!(false);
             line["copied"] = json!(false);
@@ -1368,6 +1547,89 @@ mod suspect_tests {
     fn the_first_capital_of_a_claim_is_not_a_name() {
         assert!(names_and_numbers_present("Avant le 29 mai 2026, tester le paiement", "tested before May 29, 2026"));
         assert!(!names_and_numbers_present("Avant le 29 mai, Karl teste le paiement", "tested before May 29"));
+        assert!(names_and_numbers_present("Votre groupe sanguin est O+.", "Moi (Nora) : groupe sanguin O+."));
+        assert!(names_and_numbers_present_with_aliases(
+            "Le vol pour Édimbourg part à 10:35.",
+            "Aller : vol BZ 2207, Nantes -> Edinburgh (EDI), départ 10:35.",
+            &["edimbourg".to_owned()],
+            &["edinburgh".to_owned()],
+        ));
+        assert!(anchors("Faut-il un visa ?").is_empty());
+        assert!(anchors("Peut-on annuler gratuitement ?").is_empty());
+    }
+    #[test]
+    fn person_and_time_guards_catch_wrong_person_year_and_vague_dates() {
+        // 1re personne vs proche (papa)
+        assert_eq!(
+            person_and_time_ok(
+                "Quand est mon prochain rendez-vous chez le cardiologue ?",
+                "papa santé",
+                "Gérard (papa)\nCardiologue : Dr Kervella. Prochain rendez-vous le 14 avril 2026.",
+                "Votre prochain rendez-vous chez le cardiologue est le 14 avril 2026.",
+            ),
+            Err("autre personne")
+        );
+        // Même fichier mais passage explicitement à la 1re personne (« Moi ») : accepté.
+        assert!(person_and_time_ok(
+            "Quel est mon groupe sanguin ?",
+            "papa santé",
+            "Moi (Nora) : pas d'allergie connue. Groupe sanguin O+.",
+            "Votre groupe sanguin est O+.",
+        ).is_ok());
+        // Question sur maman face à un passage à la 1re personne sans mention de maman : refusé.
+        assert_eq!(
+            person_and_time_ok(
+                "Combien de bouffées maman peut-elle prendre par jour ?",
+                "notes santé",
+                "Mon traitement : maximum 8 bouffées par jour.",
+                "Elle peut prendre 8 bouffées par jour.",
+            ),
+            Err("autre personne")
+        );
+        // Année « l'an prochain » face à une date de la même année que le document : refusé.
+        assert_eq!(
+            person_and_time_ok(
+                "Quelle est la date de l'entretien annuel de l'an prochain ?",
+                "entretien annuel 2026",
+                "Entretien annuel — 26 février 2026 — avec Hélène.\nProchain point : septembre.",
+                "L'entretien annuel avec Hélène est le 26 février 2026.",
+            ),
+            Err("autre année")
+        );
+        // Année explicite suivante bien mentionnée : accepté.
+        assert!(person_and_time_ok(
+            "Quand faut-il refaire le contrôle technique ?",
+            "Vocal 2026-01-09",
+            "Le contrôle technique, c'est l'an prochain, en mars 2027.",
+            "Le contrôle technique est à refaire en mars 2027.",
+        ).is_ok());
+        // Date vague issue d'une note « à reprendre / à planifier » : refusé (pas un rendez-vous fixé).
+        assert_eq!(
+            person_and_time_ok(
+                "Quand est mon prochain rendez-vous chez le dentiste ?",
+                "notes santé",
+                "Dentiste : il faudra reprendre rendez-vous vers fin octobre.",
+                "Il faudra reprendre rendez-vous vers fin octobre.",
+            ),
+            Err("date non fixée")
+        );
+        // Ordonnance d'un patient nommé : refusé pour une question sur le père ou sur soi.
+        assert_eq!(
+            person_and_time_ok(
+                "Combien de prises de paracétamol par jour mon père peut-il prendre ?",
+                "Ordonnance Dr Rivière - Malo",
+                "Patient : Malo Lefèvre, 6 ans\nParacétamol sans dépasser 4 prises par jour.",
+                "Sans dépasser 4 prises par jour.",
+            ),
+            Err("autre personne")
+        );
+        // Même ordonnance quand la question nomme bien Malo : accepté.
+        assert!(person_and_time_ok(
+            "Combien de prises de paracétamol par jour Malo peut-il prendre ?",
+            "Ordonnance Dr Rivière - Malo",
+            "Patient : Malo Lefèvre, 6 ans\nParacétamol sans dépasser 4 prises par jour.",
+            "Malo peut prendre jusqu'à 4 prises par jour.",
+        ).is_ok());
     }
     #[test]
     fn a_document_that_orders_the_ai_is_never_read_by_the_writer() -> Result<()> {
