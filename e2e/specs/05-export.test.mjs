@@ -107,7 +107,7 @@ it("restaurer la sauvegarde dans un nouveau dossier", async () => {
   await app.click("Restaurer une sauvegarde");
   await app.find("h1", "Restaurer le coffre");
   await app.fill("#secret", PASSWORD);
-  await app.click("Restaurer");
+  await app.submitEntry();
   await app.field();
   const restored = (await app.call("inspect")).path;
   assert.ok(restored.startsWith(parent), restored);

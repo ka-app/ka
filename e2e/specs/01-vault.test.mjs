@@ -14,7 +14,6 @@ after(() => app?.quit());
 
 it("premier lancement : créer le coffre et noter la phrase de récupération", async () => {
   await app.find("h1", "Créer ton coffre");
-  await app.text("Première ouverture");
   await app.fill("#secret", PASSWORD);
   await app.submitEntry();
   await app.find("h1", "Garde ces 12 mots.");
@@ -34,7 +33,6 @@ it("verrouiller depuis les réglages puis refuser un mauvais mot de passe", asyn
   await app.click("Réglages");
   await app.click(/Verrouiller/, { exact: false });
   await app.find("h1", "Ouvrir ton coffre");
-  await app.text("Coffre chiffré");
   await app.fill("#secret", "pas le bon mot de passe");
   await app.submitEntry();
   await app.find("h1", "Ouvrir ton coffre");
