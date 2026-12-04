@@ -269,7 +269,7 @@ pub fn summarize(v: &Vault, e: &crate::engine::Engine, scope: Option<&str>) -> R
     }
     let text = e.generate("Quels sont les faits importants de ces documents : projets, personnes, montants, décisions, engagements et dates ? Une phrase courte par document utile.", &hits, &model)?;
     let mut unused = json!({"timing":{}});
-    let lines: Vec<Value> = crate::retrieval::cited_lines(e, &text, &hits, &mut unused, &model)?
+    let lines: Vec<Value> = crate::retrieval::cited_lines(e, None, &text, &hits, &mut unused, &model)?
         .into_iter()
         .filter(|l| l["verified"] == true)
         .filter_map(|l| {

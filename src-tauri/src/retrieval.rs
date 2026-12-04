@@ -69,6 +69,10 @@ mod citation_tests {
         let lease = "Le loyer mensuel est fixé à 1 240 euros hors charges, payable le 5 de chaque mois. Les charges font l’objet d’une provision mensuelle de 95 euros.";
         assert!(numbers_bound("Quel est le loyer ?", "Le loyer mensuel est de 1 240 euros hors charges.", lease));
         assert!(numbers_bound("Qui ?", "Karim fera le design.", lease));
+        let club = "Club Vertical Vannes\nCotisation 2025-2026 : 185 € (payée le 15 septembre).\nCréneaux : mardi 19 h - 21 h, samedi 10 h - 12 h.";
+        assert!(numbers_bound("Quels sont les créneaux du club ?", "Les créneaux sont mardi de 19 h à 21 h et samedi de 10 h à 12 h.", club));
+        let flight = "Aller : vol BZ 2207, Nantes → Edinburgh, jeudi 9 juillet, départ 10:35, arrivée 11:20 heure locale.";
+        assert!(numbers_bound("À quelle heure part le vol ?", "Le vol part à 10:35.", flight));
         let mail = "Valmont Industrie vient de m’appeler : le second envoi de capteurs glisse de la semaine 19 à la semaine 22, à cause d’une pénurie de résine. Ils proposent une remise de 5 % sur la facture en compensation.";
         assert!(numbers_bound("Quelle remise propose Valmont Industrie ?", "Valmont Industrie propose une remise de 5 % sur la facture pour le second envoi de capteurs.", mail));
     }
@@ -148,10 +152,13 @@ pub(crate) fn numbers_bound(question: &str, claim: &str, passage: &str) -> bool 
     // Un nombre déjà dans la question (« le budget 2026 ») est une condition, pas la réponse.
     let asked = numbers_in(question);
     let said: HashSet<String> = numbers_in(claim).difference(&asked).cloned().collect();
+    // « part » (question) retrouve « départ » (passage) : un mot du passage qui finit par un mot de la question.
+    let words = |t: &str| keywords(t).into_iter()
+        .filter_map(|w| wanted.iter().find(|q| w == **q || q.chars().count() >= 4 && w.ends_with(q.as_str())).cloned())
+        .collect::<HashSet<_>>();
     // Une ligne entière (« Montant validé : 48 000 euros ») hérite des mots de la ligne d'avant, son intitulé
     // (« Budget 2026 »). Dans une phrase, chaque morceau entre virgules ne compte que pour lui-même.
-    let words = |t: &str| keywords(t).into_iter().filter(|w| wanted.contains(w)).collect::<HashSet<_>>();
-    let mut clauses: Vec<(HashSet<String>, usize)> = Vec::new();
+    let mut clauses: Vec<(Vec<(String, String)>, usize)> = Vec::new();
     let mut previous_line = HashSet::new();
     for line in passage.lines().filter(|l| l.chars().any(char::is_alphanumeric)) {
         let parts: Vec<&str> = split_claims(line).into_iter().flat_map(|s| s.split([',', ';'])).collect();
@@ -159,16 +166,30 @@ pub(crate) fn numbers_bound(question: &str, claim: &str, passage: &str) -> bool 
         for part in &parts {
             let mut seen = words(part);
             if whole { seen.extend(previous_line.iter().cloned()); }
-            clauses.push((numbers_in(part), seen.len()));
+            clauses.push((numbers_with_units(part), seen.len()));
         }
         previous_line = words(line);
     }
     said.iter().all(|n| {
-        let Some(own) = clauses.iter().filter(|(nums, _)| nums.contains(n)).map(|c| c.1).max() else { return true };
-        // Seul un nombre du même ordre (autant de chiffres) peut avoir été pris pour un autre : 300 pour 150,
-        // pas une année pour un montant.
-        !clauses.iter().any(|(nums, shared)| *shared > own && nums.iter().any(|m| !said.contains(m) && !asked.contains(m) && m.len() == n.len()))
+        let own: Vec<&(Vec<(String, String)>, usize)> = clauses.iter().filter(|(nums, _)| nums.iter().any(|(m, _)| m == n)).collect();
+        let Some(best) = own.iter().map(|c| c.1).max() else { return true };
+        let units: HashSet<&str> = own.iter().flat_map(|(nums, _)| nums.iter().filter(|(m, _)| m == n).map(|(_, u)| u.as_str())).collect();
+        // Seul un nombre du même ordre (autant de chiffres) et de même sorte (euros, heures, jour d'un mois)
+        // peut avoir été pris pour un autre : 300 € pour 150 €, pas le 15 septembre pour 10 h.
+        !clauses.iter().any(|(nums, shared)| *shared > best && nums.iter().any(|(m, unit)|
+            !said.contains(m) && !asked.contains(m) && m.len() == n.len() && units.contains(unit.as_str())))
     })
+}
+/// Les nombres d'un texte avec leur sorte : les premières lettres du mot qui suit (« eur », « h », « sep »),
+/// « : » pour une heure écrite 10:35, ou rien.
+fn numbers_with_units(text: &str) -> Vec<(String, String)> {
+    static NUMBER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(
+        r"(\d+(?:[ \u{a0}\u{202f}.,]\d+)*)(?:\s*(:|[^\s\d:,;.()]+))?").unwrap());
+    NUMBER.captures_iter(text).map(|c| {
+        let digits = c[1].chars().filter(char::is_ascii_digit).collect();
+        let unit = c.get(2).map(|u| normalize(u.as_str()).chars().take(3).collect()).unwrap_or_default();
+        (digits, unit)
+    }).collect()
 }
 /// Le passage précédé du nom de son document. Le rédacteur lit ce nom (« Comité Cobalt ») et le reprend
 /// dans sa phrase : sans lui, le vérificateur refuse une phrase juste parce que le passage ne nomme pas Cobalt.
@@ -274,7 +295,8 @@ pub(crate) fn names_and_numbers_present(claim: &str, passage: &str) -> bool {
     let digits = |t: &str| t.split(|c: char| !c.is_ascii_digit()).filter(|d| !d.is_empty()).map(str::to_owned).collect::<HashSet<_>>();
     anchors(claim).iter().all(|name| has_word(passage, name)) && digits(claim).is_subset(&digits(passage))
 }
-pub fn cited_lines(e: &Engine, text: &str, hits: &[Value], out: &mut Value, writer: &str) -> Result<Vec<Value>> {
+/// `question` sert à relire une réponse réduite à sa valeur (« 64 m² ») : seule, elle ne s'affirme pas.
+pub fn cited_lines(e: &Engine, question: Option<&str>, text: &str, hits: &[Value], out: &mut Value, writer: &str) -> Result<Vec<Value>> {
     let marker = regex::Regex::new(r"\[\s*(P\s*\d+(?:\s*[,;]\s*P?\s*\d+)*)\s*\]")?;
     let number = regex::Regex::new(r"\d+")?;
     let mut lines = Vec::new();
@@ -350,9 +372,15 @@ pub fn cited_lines(e: &Engine, text: &str, hits: &[Value], out: &mut Value, writ
                 let claim = lines[ix]["text"].as_str().unwrap_or("").to_owned();
                 let passage = lines[ix]["index"].as_u64().and_then(|i| hits.get(i as usize))
                     .map(|h| titled(h["title"].as_str().unwrap_or(""), h["text"].as_str().unwrap_or(""))).unwrap_or_default();
-                if claim.split_whitespace().count() >= 3 && names_and_numbers_present(&claim, &passage) {
+                let bare = claim.split_whitespace().count() < 3;
+                let stated = match question {
+                    Some(q) if bare => Some(format!("Question : {}\nRéponse : {claim}", q.trim())),
+                    _ if bare => None,
+                    _ => Some(claim.clone()),
+                };
+                if let Some(stated) = stated.filter(|_| names_and_numbers_present(&claim, &passage)) {
                     rereads += 1;
-                    if e.confirms(&passage, &claim, writer)? {
+                    if e.confirms(&passage, &stated, writer)? {
                         lines[ix]["verified"] = json!(true);
                         lines[ix]["verification"] = json!("relecture");
                     }
@@ -436,6 +464,8 @@ fn has_date(text: &str) -> bool {
 /// Noms propres de la question : mots avec majuscule qui ne sont pas des mots de question.
 pub(crate) fn anchors(question: &str) -> Vec<String> {
     const COMMON: &str = concat!("quel quelle quels quelles qui que quoi comment ou quand combien pourquoi est sont la le les un une des du de au aux dans pour sur avec chez et en ce cet cette ces mon ma mes ton ta tes son sa ses donne dis montre trouve retrouve rappelle peux peut tu il elle on nous vous je pdf vocal vocaux photo photos document documents dossier projet coffre janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre lundi mardi mercredi jeudi vendredi samedi dimanche monsieur madame ",
+        // Mots qui ouvrent souvent une phrase de réponse (« Avant le 29 mai, … ») : pas des noms.
+        "avant apres depuis pendant selon lors entre sous vers jusqu jusque aucun aucune chaque tous toutes oui non ",
         // Les mots de question anglais ne sont pas des noms propres (« Which doctor… ? »).
         "what which who whom whose when where why how does did can could would should will the this that these those there their they and for with from about please tell show find give list january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday mister");
     let common: HashSet<&str> = COMMON.split(' ').collect();
@@ -976,12 +1006,94 @@ fn candidates(v: &Vault, e: &Engine, question: &str, exclude: Option<&str>, scop
 }
 
 /// Passages sur un sujet, les plus pertinents d'abord : pour les résumés et les conseils, sans seuil de réponse.
+/// Notes du classeur : le passage entier et, pour un long passage, la fenêtre la plus proche de la question.
+/// BGE note bas un passage qui mêle beaucoup de sujets (une fiche santé, un bail entier) même quand une de
+/// ses lignes répond exactement (« Allergie : pénicilline » à 0,004) : la meilleure des deux notes compte.
+fn rank_scores(e: &Engine, question: &str, hits: &[Value]) -> Result<Vec<f64>> {
+    let asked = keywords(question).join(" ");
+    let windows: Vec<(usize, String)> = hits.iter().enumerate()
+        .filter_map(|(i, h)| Some((i, focus_window(&asked, h["text"].as_str()?)?)))
+        .collect();
+    let mut texts: Vec<&str> = hits.iter().map(|h| h["text"].as_str().unwrap_or("")).collect();
+    texts.extend(windows.iter().map(|(_, w)| w.as_str()));
+    let mut scores: Vec<f64> = serde_json::from_value(e.worker(json!({"op":"rank","question":question,"texts":texts}))?)?;
+    let extra = scores.split_off(hits.len());
+    for ((i, _), s) in windows.iter().zip(extra) {
+        scores[*i] = scores[*i].max(s);
+    }
+    Ok(scores)
+}
+/// Un nom de la question écrit autrement dans les meilleurs passages (« Édimbourg » et « Edinburgh »).
+/// Le classeur multilingue reconnaît ces paires presque à coup sûr (Edinburgh 0,97, Lisboa 0,99, Japan 0,99)
+/// et laisse bien plus bas un lieu voisin (Glasgow 0,002, Tokyo pour Kyoto 0,83). Seuls les passages bien
+/// notés qui ne contiennent aucun nom de la question sont lus : un mot par nom et par passage au plus.
+const ALIAS_FLOOR: f64 = 0.92;
+const ALIAS_HITS: usize = 8;
+fn name_aliases(e: &Engine, names: &[String], hits: &[Value]) -> Result<Vec<String>> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut words: Vec<String> = Vec::new();
+    for hit in hits.iter().take(ALIAS_HITS) {
+        let here = format!("{} {}", hit["title"].as_str().unwrap_or(""), hit["text"].as_str().unwrap_or(""));
+        if names.iter().any(|n| has_name(&here, n)) {
+            continue;
+        }
+        for word in here.split(|c: char| !(c.is_alphanumeric() || c == '-')) {
+            if word.chars().count() < 3 || !word.chars().next().is_some_and(char::is_uppercase) {
+                continue;
+            }
+            let word = normalize(word);
+            if !names.contains(&word) && !words.contains(&word) {
+                words.push(word);
+            }
+        }
+    }
+    words.truncate(60);
+    let mut aliases = Vec::new();
+    if words.is_empty() {
+        return Ok(aliases);
+    }
+    for name in names {
+        let scores: Vec<f64> = serde_json::from_value(e.worker(json!({"op":"rank","question":name,"texts":words}))?)?;
+        for (word, s) in words.iter().zip(scores) {
+            if s >= ALIAS_FLOOR && !aliases.contains(word) {
+                aliases.push(word.clone());
+            }
+        }
+    }
+    Ok(aliases)
+}
+/// Le rédacteur écrit parfois « Le passage [P1] indique que la date est… » : la référence au milieu
+/// laisse la vraie affirmation sans source. Une ligne avec une seule référence suivie de texte est
+/// réécrite avec la référence en fin de phrase, sans la tournure « le passage indique que ».
+fn markers_at_end(text: &str) -> String {
+    static MARKER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(
+        r"\s*\[\s*P\s*\d+(?:\s*[,;]\s*P?\s*\d+)*\s*\]").unwrap());
+    static META: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(
+        r"(?i)^(?:le|ce|selon le|d['’]après le|the)\s+(?:passage|document|extrait)\s*(?:indique|précise|mentionne|dit|montre|affirme|says|states|shows)\s+(?:qu['’]|que\s+|that\s+)").unwrap());
+    text.lines().map(|line| {
+        let found: Vec<_> = MARKER.find_iter(line).collect();
+        let [only] = found.as_slice() else { return line.to_owned() };
+        if !line[only.end()..].chars().any(char::is_alphanumeric) {
+            return line.to_owned();
+        }
+        let marker = only.as_str().trim().to_owned();
+        let without = format!("{}{}", &line[..only.start()], &line[only.end()..]);
+        let body = META.replace(without.trim(), "").into_owned();
+        let mut chars = body.chars();
+        let body = chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default();
+        let stop = body.trim_end().ends_with(['.', '!', '?']);
+        let core = body.trim_end().trim_end_matches(['.', '!', '?']);
+        format!("{core} {marker}{}", if stop { "." } else { "" })
+    }).collect::<Vec<_>>().join("\n")
+}
 pub(crate) fn search_hits(v: &Vault, e: &Engine, question: &str, scope: Option<&str>) -> Result<Vec<Value>> {
     let mut hits = candidates(v, e, question, None, scope)?;
     if !e.installed("rank") || hits.is_empty() {
         return Ok(hits);
     }
-    let scores: Vec<f64> = serde_json::from_value(e.worker(json!({"op":"rank","question":question,"texts":hits.iter().map(|h|&h["text"]).collect::<Vec<_>>()}))?)?;
+    let scores = rank_scores(e, question, &hits)?;
     for (h, s) in hits.iter_mut().zip(scores) {
         h["score"] = json!(s);
     }
@@ -1051,14 +1163,17 @@ fn search_scope(
     let calibration_trace=matches!(std::env::var("COFFRE_QA_SCENARIO").as_deref(),Ok("tables"|"diagnose"|"calculations"|"who")) &&
         std::env::var_os("COFFRE_DATA_DIR").is_some();
     let mut weak = false;
+    let mut aliases = Vec::new();
     if e.installed("rank") && !hits.is_empty() {
-        let scores:Vec<f64>=serde_json::from_value(e.worker(json!({"op":"rank","question":question,"texts":hits.iter().map(|h|&h["text"]).collect::<Vec<_>>()}))?)?;
+        let scores = rank_scores(e, question, &hits)?;
         for (h, s) in hits.iter_mut().zip(scores) {
             h["score"] = json!(s);
         }
         let score = |h: &Value| h["score"].as_f64().unwrap_or(0.);
         hits.sort_by(|a, b| score(b).total_cmp(&score(a)));
-        let names = anchors(question);
+        let mut names = anchors(question);
+        aliases = name_aliases(e, &names, &hits)?;
+        names.extend(aliases.iter().cloned());
         let mut first = Vec::new();
         let mut rest = Vec::new();
         for mut hit in hits {
@@ -1168,7 +1283,8 @@ fn search_scope(
         out["diagnostic"] = json!("Le rédacteur a lu les extraits et n’y a pas trouvé la réponse.");
         return Ok(out);
     }
-    let lines = match cited_lines(e, &text, context, &mut out, &writer) {
+    let text = markers_at_end(&text);
+    let lines = match cited_lines(e, Some(question), &text, context, &mut out, &writer) {
         Ok(lines) => lines,
         Err(err) => {
             out["fallback"] = json!(format!("Vérification locale indisponible. {err}"));
@@ -1177,7 +1293,10 @@ fn search_scope(
     };
     let mut lines = lines;
     // Sans le premier mot : sa majuscule ne dit pas que c'est un nom (« Rappelle-moi… »).
-    let question_names = anchors(crate::assist::after_first_word(question.trim_start()));
+    let mut question_names = anchors(crate::assist::after_first_word(question.trim_start()));
+    if !question_names.is_empty() {
+        question_names.extend(aliases.iter().cloned());
+    }
     for line in lines.iter_mut() {
         let Some(i) = line["index"].as_u64() else { continue };
         if !numbers_bound(question, line["text"].as_str().unwrap_or(""), context[i as usize]["text"].as_str().unwrap_or("")) {
@@ -1237,6 +1356,19 @@ fn search_scope(
 #[cfg(test)]
 mod suspect_tests {
     use super::*;
+    #[test]
+    fn a_reference_in_the_middle_moves_to_the_end_of_its_sentence() {
+        assert_eq!(markers_at_end("Le passage [P1] indique que l'anniversaire de Thomas est le dix-huit avril."),
+            "L'anniversaire de Thomas est le dix-huit avril [P1].");
+        let kept = "Le loyer est de 796 € [P1].\nLa provision reste de 65 € [P2].";
+        assert_eq!(markers_at_end(kept), kept);
+        assert_eq!(markers_at_end("A [P1] et B [P2] restent."), "A [P1] et B [P2] restent.");
+    }
+    #[test]
+    fn the_first_capital_of_a_claim_is_not_a_name() {
+        assert!(names_and_numbers_present("Avant le 29 mai 2026, tester le paiement", "tested before May 29, 2026"));
+        assert!(!names_and_numbers_present("Avant le 29 mai, Karl teste le paiement", "tested before May 29"));
+    }
     #[test]
     fn a_document_that_orders_the_ai_is_never_read_by_the_writer() -> Result<()> {
         let tmp = tempfile::tempdir()?;

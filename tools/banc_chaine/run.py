@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from corpus import write  # noqa: E402
+from corpus import write as write_chaine  # noqa: E402
 
 
 def norm(text):
@@ -83,14 +83,27 @@ def score(path):
 
 BENCH = ROOT / ".build" / "banc-chaine"
 
+
+def select(name):
+    """« chaine » : notes propres (tools/banc_chaine). « vrac » : courriels, vocaux, PDF (tools/banc_vrac)."""
+    global BENCH
+    if name == "vrac":
+        sys.path.insert(0, str(ROOT / "tools" / "banc_vrac"))
+        import importlib
+        BENCH = ROOT / ".build" / "banc-vrac"
+        return importlib.import_module("corpus_vrac").write
+    return write_chaine
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--label")
     ap.add_argument("--only")
     ap.add_argument("--score")
     ap.add_argument("--release", action="store_true")
+    ap.add_argument("--set", choices=["chaine", "vrac"], default="chaine", help="lot de réglage")
+    ap.add_argument("--writer", help="profil de rédaction (gemma, writer, writer_large)")
     args = ap.parse_args()
-    write(BENCH)
+    select(args.set)(BENCH)
     if args.score:
         out = Path(args.score)
     else:
@@ -98,6 +111,8 @@ if __name__ == "__main__":
         env = dict(os.environ, COFFRE_BENCH_DIR=str(BENCH), COFFRE_BENCH_OUT=str(out))
         if args.only:
             env["COFFRE_BENCH_ONLY"] = args.only
+        if args.writer:
+            env["COFFRE_BENCH_WRITER"] = args.writer
         cmd = ["cargo", "test", "--manifest-path", str(ROOT / "src-tauri/Cargo.toml"), "chain_bench", "--", "--ignored", "--nocapture"]
         if args.release:
             cmd.insert(2, "--release")
