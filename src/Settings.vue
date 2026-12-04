@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import NetworkHistory from "./NetworkHistory.vue";
+import FluidSelect from "./FluidSelect.vue";
 import { onMounted, computed, watch, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
+import { Moon, Sun, Square, Layers, Sparkles, Eye, Check, RotateCcw, Volume2, VolumeX } from "@lucide/vue";
 import {
   downloadPacks,
   transfer,
@@ -9,7 +11,51 @@ import {
   transferRevision,
 } from "./downloads";
 import { call, size, type Pack, type Item } from "./api";
-import { t, errorText, serverText, locale, locales, setLocale, type Locale } from "./i18n";
+import { t, errorText, serverText, locale, locales, setLocale, type Locale, type Key } from "./i18n";
+import {
+  KOKORO_VOICES,
+  kokoroReady,
+  voiceMuted,
+  voiceAutoRead,
+  voiceLang,
+  voiceId,
+  voiceSpeed,
+  voiceVolume,
+  speaking,
+  synthesizing,
+  voiceError,
+  setVoiceMuted,
+  setVoiceAutoRead,
+  setVoiceLang,
+  setVoiceId,
+  setVoiceSpeed,
+  setVoiceVolume,
+  syncKokoroFromPacks,
+  speakText,
+  stopSpeaking,
+  samplePhrase,
+  type VoiceLang,
+} from "./speech";
+import {
+  PALETTES,
+  light,
+  glass,
+  glassOpacity,
+  palette,
+  gradient,
+  gradientStrength,
+  customStart,
+  customEnd,
+  setLight,
+  setGlass,
+  setGlassOpacity,
+  setPalette,
+  setGradient,
+  setGradientStrength,
+  setCustomColors,
+  resetAppearance,
+  type PaletteId,
+} from "./theme";
 const props = defineProps<{
   session: string;
   path: string;
@@ -70,9 +116,9 @@ async function confirmReset() {
 const writer = ref("gemma");
 const device = ref<{ choice: string; runtime: boolean; freeMib: number | null; neededMib: number; lastOnGpu: boolean; runtimes?: string[]; gpus?: { name: string; totalMib: number; integrated: boolean }[] }>(),
   models = ref<{ offline: boolean; reusable: { path: string; count: number } | null }>({ offline: false, reusable: null });
-async function changeDevice(event: Event) {
+async function changeDevice(choice: string) {
   try {
-    await api("device_set", { choice: (event.target as HTMLSelectElement).value });
+    await api("device_set", { choice });
     device.value = await api("device_get");
   } catch (e) {
     info.value = errorText(e);
@@ -92,11 +138,9 @@ async function reuseModels() {
     loading.value = "";
   }
 }
-async function changeWriter(event: Event) {
+async function changeWriter(model: string) {
   try {
-    writer.value = await api<string>("writer_set", {
-      model: (event.target as HTMLSelectElement).value,
-    });
+    writer.value = await api<string>("writer_set", { model });
   } catch (e) {
     info.value = errorText(e);
   }
@@ -181,6 +225,7 @@ async function changePassword() {
 watch(transferRevision, async () => {
   try {
     packs.value = await api<Pack[]>("packs");
+    syncKokoroFromPacks(packs.value);
     emit("activity");
   } catch (err) {
     info.value = errorText(err);
@@ -194,6 +239,7 @@ async function update() {
     await api<{ remembered: boolean }>("inspect", { path: props.path })
   ).remembered;
   packs.value = await api<Pack[]>("packs");
+  syncKokoroFromPacks(packs.value);
   writer.value = await api<string>("writer_get");
   device.value = await api("device_get");
   models.value = await api("models_context");
@@ -298,10 +344,64 @@ async function localModels() {
     loading.value = "";
   }
 }
+const paletteKeys: Record<PaletteId, Key> = {
+  neutral: "settings.paletteNeutral",
+  ka: "settings.paletteKa",
+  aurora: "settings.paletteAurora",
+  dusk: "settings.paletteDusk",
+  amber: "settings.paletteAmber",
+  emerald: "settings.paletteEmerald",
+  midnight: "settings.paletteMidnight",
+  custom: "settings.paletteCustom",
+};
+function swatchBackground(id: PaletteId, c1: string, c2: string): string {
+  if (id === "neutral") {
+    return light.value
+      ? "linear-gradient(135deg, #f4f4f5, #d4d4d8)"
+      : "linear-gradient(135deg, #27272a, #121214)";
+  }
+  const start = id === "custom" ? customStart.value : c1;
+  const end = id === "custom" ? customEnd.value : c2;
+  return `linear-gradient(135deg, ${start}, ${end})`;
+}
+const voiceLangOptions = computed(() => [
+  { value: "auto", label: t("settings.voiceLangAuto") },
+  { value: "fr", label: "Français" },
+  { value: "en-us", label: "English (US)" },
+  { value: "en-gb", label: "English (UK)" },
+  { value: "es", label: "Español" },
+  { value: "it", label: "Italiano" },
+]);
+const voiceSpeakerOptions = computed(() => {
+  const list =
+    voiceLang.value === "auto"
+      ? KOKORO_VOICES
+      : KOKORO_VOICES.filter((v) => v.lang === voiceLang.value);
+  return [
+    { value: "auto", label: t("settings.voiceSpeakerAuto") },
+    ...list.map((v) => ({ value: v.id, label: `${v.name} · ${v.langLabel}` })),
+  ];
+});
+function testKokoroVoice() {
+  if (speaking.value || synthesizing.value) {
+    stopSpeaking();
+    return;
+  }
+  void speakText(samplePhrase());
+}
+function goInstallKokoro() {
+  tab.value = "modeles";
+  const k = packs.value.find((p) => p.key === "kokoro");
+  if (k && !k.ready && !models.value.offline) {
+    confirm.value = k;
+    confirmAll.value = false;
+  }
+}
 </script>
 <template>
   <section
     class="sheet settings"
+    :class="{ 'appearance-live': tab === 'apparence' }"
     role="dialog"
     aria-modal="true"
     aria-labelledby="settings-title"
@@ -313,23 +413,272 @@ async function localModels() {
     <nav v-fluid="{ items: 'button', selected: '.active' }" :aria-label="t('settings.sections')">
       <button :class="{ active: tab === 'coffre' }" :aria-current="tab === 'coffre' ? 'page' : undefined" @click="tab = 'coffre'">
         {{ t("settings.tabVault") }}</button
+      ><button :class="{ active: tab === 'apparence' }" :aria-current="tab === 'apparence' ? 'page' : undefined" @click="tab = 'apparence'">
+        {{ t("settings.tabAppearance") }}</button
       ><button :class="{ active: tab === 'modeles' }" :aria-current="tab === 'modeles' ? 'page' : undefined" @click="tab = 'modeles'">
         {{ t("settings.tabModels") }}</button
       ><button :class="{ active: tab === 'journal' }" :aria-current="tab === 'journal' ? 'page' : undefined" @click="journal">
         {{ t("settings.tabNetwork") }}
       </button>
     </nav>
+    <div v-if="tab === 'apparence'" class="appearance-pane">
+      <div class="appearance-card">
+        <div class="appearance-card-head">
+          <h3>{{ t("settings.appearanceMode") }}</h3>
+        </div>
+        <div
+          class="appearance-segment"
+          v-fluid="{ items: 'button', selected: 'button[aria-pressed=true]' }"
+          role="group"
+          :aria-label="t('settings.appearanceMode')"
+        >
+          <button type="button" :aria-pressed="!light" @click="setLight(false)">
+            <Moon aria-hidden="true" />
+            <span>{{ t("settings.modeDark") }}</span>
+          </button>
+          <button type="button" :aria-pressed="light" @click="setLight(true)">
+            <Sun aria-hidden="true" />
+            <span>{{ t("settings.modeLight") }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="appearance-card">
+        <div class="appearance-card-head">
+          <h3>{{ t("settings.glassTitle") }}</h3>
+        </div>
+        <div
+          class="appearance-segment"
+          v-fluid="{ items: 'button', selected: 'button[aria-pressed=true]' }"
+          role="group"
+          :aria-label="t('settings.glassTitle')"
+        >
+          <button type="button" :aria-pressed="glass === 'off'" @click="setGlass('off')">
+            <Square aria-hidden="true" />
+            <span>{{ t("settings.glassOff") }}</span>
+          </button>
+          <button type="button" :aria-pressed="glass === 'mica'" @click="setGlass('mica')">
+            <Layers aria-hidden="true" />
+            <span>{{ t("settings.glassMica") }}</span>
+          </button>
+          <button type="button" :aria-pressed="glass === 'acrylic'" @click="setGlass('acrylic')">
+            <Sparkles aria-hidden="true" />
+            <span>{{ t("settings.glassAcrylic") }}</span>
+          </button>
+          <button type="button" :aria-pressed="glass === 'clear'" @click="setGlass('clear')">
+            <Eye aria-hidden="true" />
+            <span>{{ t("settings.glassClear") }}</span>
+          </button>
+        </div>
+        <p class="appearance-hint">{{ t("settings.glassHint") }}</p>
+        <div v-if="glass !== 'off'" class="appearance-slider-row">
+          <div class="appearance-slider-label">
+            <span>{{ t("settings.glassOpacity") }}</span>
+            <strong>{{ glassOpacity }}%</strong>
+          </div>
+          <input
+            class="appearance-range"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            :value="glassOpacity"
+            :aria-label="t('settings.glassOpacity')"
+            @input="setGlassOpacity(Number(($event.target as HTMLInputElement).value))"
+          />
+        </div>
+      </div>
+
+      <div class="appearance-card">
+        <div class="appearance-card-head">
+          <h3>{{ t("settings.paletteTitle") }}</h3>
+        </div>
+        <div class="palette-grid" role="group" :aria-label="t('settings.paletteTitle')">
+          <button
+            v-for="p in PALETTES"
+            :key="p.id"
+            type="button"
+            class="palette-swatch"
+            :aria-pressed="palette === p.id"
+            @click="setPalette(p.id)"
+          >
+            <span class="palette-preview" :style="{ background: swatchBackground(p.id, p.c1, p.c2) }" aria-hidden="true" />
+            <span class="palette-name">
+              <span>{{ t(paletteKeys[p.id]) }}</span>
+              <Check v-if="palette === p.id" aria-hidden="true" />
+            </span>
+          </button>
+        </div>
+        <div v-if="palette === 'custom'" class="custom-colors">
+          <label class="color-pick">
+            <span>{{ t("settings.customStart") }}</span>
+            <input
+              type="color"
+              :value="customStart"
+              @input="setCustomColors(($event.target as HTMLInputElement).value, customEnd)"
+            />
+          </label>
+          <label class="color-pick">
+            <span>{{ t("settings.customEnd") }}</span>
+            <input
+              type="color"
+              :value="customEnd"
+              @input="setCustomColors(customStart, ($event.target as HTMLInputElement).value)"
+            />
+          </label>
+        </div>
+      </div>
+
+      <div class="appearance-card">
+        <div class="appearance-card-head">
+          <h3>{{ t("settings.gradientTitle") }}</h3>
+        </div>
+        <label class="appearance-toggle">
+          <span>{{ t("settings.gradientEnable") }}</span>
+          <input
+            type="checkbox"
+            :checked="gradient"
+            @change="setGradient(($event.target as HTMLInputElement).checked)"
+          />
+        </label>
+        <div v-if="gradient && palette !== 'neutral'" class="appearance-slider-row">
+          <div class="appearance-slider-label">
+            <span>{{ t("settings.gradientStrength") }}</span>
+            <strong>{{ gradientStrength }}%</strong>
+          </div>
+          <input
+            class="appearance-range"
+            type="range"
+            min="15"
+            max="100"
+            step="1"
+            :value="gradientStrength"
+            :aria-label="t('settings.gradientStrength')"
+            @input="setGradientStrength(Number(($event.target as HTMLInputElement).value))"
+          />
+        </div>
+      </div>
+
+      <div class="appearance-foot">
+        <button type="button" class="control" @click="resetAppearance">
+          <RotateCcw :size="14" aria-hidden="true" />
+          {{ t("settings.appearanceReset") }}
+        </button>
+      </div>
+    </div>
     <div v-if="tab === 'coffre'" v-fluid="{ items: '.setting-row' }" class="settings-content">
       <div class="prefs">
         <h3>{{ t("settings.languageTitle") }}</h3>
-        <label class="space-move"
-          >{{ t("common.language") }}
-          <select :value="locale" @change="setLocale(($event.target as HTMLSelectElement).value as Locale)">
-            <option v-for="l in locales" :key="l.code" :value="l.code" :lang="l.code">{{ l.name }}</option>
-          </select>
-        </label>
+        <div class="setting-field">
+          <span>{{ t("common.language") }}</span>
+          <FluidSelect
+            :model-value="locale"
+            :aria-label="t('common.language')"
+            align="end"
+            :options="locales.map((l) => ({ value: l.code, label: l.name, lang: l.code }))"
+            @update:model-value="(v) => setLocale(v as Locale)"
+          />
+        </div>
         <p class="secondary">{{ t("settings.languageNote") }}</p>
         <button class="control" @click="emit('guide')">{{ t("settings.replayGuide") }}</button>
+      </div>
+      <div class="appearance-card voice-card">
+        <div class="appearance-card-head">
+          <h3>{{ t("settings.voiceTitle") }}</h3>
+          <span v-if="kokoroReady" class="voice-badge ready">{{ t("settings.voiceReady") }}</span>
+        </div>
+        <template v-if="!kokoroReady">
+          <p class="appearance-hint">{{ t("settings.voiceInstallHint") }}</p>
+          <div class="voice-card-actions">
+            <button type="button" class="control" @click="goInstallKokoro">
+              <Volume2 :size="14" aria-hidden="true" />
+              {{ t("settings.voiceInstallNow") }}
+            </button>
+          </div>
+        </template>
+        <label class="appearance-toggle">
+          <span>{{ t("settings.voiceAutoRead") }}</span>
+          <input
+            type="checkbox"
+            :checked="voiceAutoRead"
+            @change="setVoiceAutoRead(($event.target as HTMLInputElement).checked)"
+          />
+        </label>
+        <label class="appearance-toggle">
+          <span>{{ t("settings.voiceMuted") }}</span>
+          <input
+            type="checkbox"
+            :checked="voiceMuted"
+            @change="setVoiceMuted(($event.target as HTMLInputElement).checked)"
+          />
+        </label>
+        <div class="setting-field">
+          <span>{{ t("settings.voiceLang") }}</span>
+          <FluidSelect
+            :model-value="voiceLang"
+            :aria-label="t('settings.voiceLang')"
+            align="end"
+            :options="voiceLangOptions"
+            @update:model-value="(v) => setVoiceLang(v as VoiceLang)"
+          />
+        </div>
+        <div class="setting-field">
+          <span>{{ t("settings.voiceSpeaker") }}</span>
+          <FluidSelect
+            :model-value="voiceId"
+            :aria-label="t('settings.voiceSpeaker')"
+            align="end"
+            :options="voiceSpeakerOptions"
+            @update:model-value="setVoiceId"
+          />
+        </div>
+        <div class="appearance-slider-row">
+          <div class="appearance-slider-label">
+            <span>{{ t("settings.voiceVolume") }}</span>
+            <strong>{{ Math.round(voiceVolume * 100) }} %</strong>
+          </div>
+          <input
+            class="appearance-range"
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            :value="voiceVolume"
+            :aria-label="t('settings.voiceVolume')"
+            @input="setVoiceVolume(Number(($event.target as HTMLInputElement).value))"
+          />
+        </div>
+        <div class="appearance-slider-row">
+          <div class="appearance-slider-label">
+            <span>{{ t("settings.voiceSpeed") }}</span>
+            <strong>{{ voiceSpeed.toFixed(2) }}×</strong>
+          </div>
+          <input
+            class="appearance-range"
+            type="range"
+            min="0.75"
+            max="1.4"
+            step="0.05"
+            :value="voiceSpeed"
+            :aria-label="t('settings.voiceSpeed')"
+            @input="setVoiceSpeed(Number(($event.target as HTMLInputElement).value))"
+          />
+        </div>
+        <div v-if="kokoroReady" class="voice-card-actions">
+          <button type="button" class="control" @click="testKokoroVoice">
+            <Square v-if="speaking" :size="13" aria-hidden="true" />
+            <VolumeX v-else-if="voiceMuted" :size="14" aria-hidden="true" />
+            <Volume2 v-else :size="14" aria-hidden="true" />
+            {{
+              synthesizing
+                ? t("settings.voiceSynthesizing")
+                : speaking
+                  ? t("settings.voiceStop")
+                  : t("settings.voiceTest")
+            }}
+          </button>
+        </div>
+        <p v-if="voiceError" class="appearance-hint">{{ serverText(voiceError) }}</p>
       </div>
       <div v-if="license.mode !== 'preview'" class="prefs">
         <h3>{{ t("settings.license") }}</h3>
@@ -550,14 +899,20 @@ async function localModels() {
     </div>
     <div v-if="tab === 'modeles'" class="settings-content">
       <p class="secondary">{{ t("settings.modelsIntro") }}</p>
-      <label class="space-move"
-        >{{ t("settings.answerProfile") }}
-        <select :value="writer" @change="changeWriter">
-          <option value="gemma">{{ t("settings.profileDefault") }}</option>
-          <option value="writer">Qwen 2B</option>
-          <option value="writer_large">{{ t("settings.profileLarge") }}</option>
-        </select>
-      </label>
+      <div class="setting-field">
+        <span>{{ t("settings.answerProfile") }}</span>
+        <FluidSelect
+          :model-value="writer"
+          :aria-label="t('settings.answerProfile')"
+          align="end"
+          :options="[
+            { value: 'gemma', label: t('settings.profileDefault') },
+            { value: 'writer', label: 'Qwen 2B' },
+            { value: 'writer_large', label: t('settings.profileLarge') },
+          ]"
+          @update:model-value="changeWriter"
+        />
+      </div>
       <p
         v-if="
           packs.length &&
@@ -567,13 +922,19 @@ async function localModels() {
       >
         {{ t("settings.installSelected") }}
       </p>
-      <label v-if="device" class="space-move"
-        >{{ t("settings.computeOn") }}
-        <select :value="device.choice" @change="changeDevice">
-          <option value="auto">{{ t("settings.computeAuto") }}</option>
-          <option value="cpu">{{ t("settings.computeCpu") }}</option>
-        </select>
-      </label>
+      <div v-if="device" class="setting-field">
+        <span>{{ t("settings.computeOn") }}</span>
+        <FluidSelect
+          :model-value="device.choice"
+          :aria-label="t('settings.computeOn')"
+          align="end"
+          :options="[
+            { value: 'auto', label: t('settings.computeAuto') },
+            { value: 'cpu', label: t('settings.computeCpu') },
+          ]"
+          @update:model-value="changeDevice"
+        />
+      </div>
       <p v-if="device" class="secondary">
         <template v-if="!device.runtime">{{ t("settings.noGpuRuntime") }}</template>
         <template v-else-if="device.choice === 'cpu'">{{ t("settings.gpuUnused") }}</template>

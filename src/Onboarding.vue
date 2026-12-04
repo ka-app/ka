@@ -7,6 +7,7 @@ import { Check, FileUp, NotebookPen, Sparkles, X } from "@lucide/vue";
 import { call, size, type Item, type Pack } from "./api";
 import { downloadPacks, transfer, transferRevision } from "./downloads";
 import { t, errorText, serverText, locale, locales, setLocale, type Locale } from "./i18n";
+import FluidSelect from "./FluidSelect.vue";
 
 const props = defineProps<{ session: string; items: Item[]; answered: number; lastAnswer?: "found" | "missing" }>();
 const finished = ref(false);
@@ -183,12 +184,16 @@ function key(e: KeyboardEvent) {
           <li>{{ t("guide.welcomeSources") }}</li>
           <li>{{ t("guide.welcomeRefusal") }}</li>
         </ul>
-        <label class="space-move"
-          >{{ t("guide.welcomeLanguage") }}
-          <select :value="locale" @change="setLocale(($event.target as HTMLSelectElement).value as Locale)">
-            <option v-for="l in locales" :key="l.code" :value="l.code" :lang="l.code">{{ l.name }}</option>
-          </select>
-        </label>
+        <div class="setting-field">
+          <span>{{ t("guide.welcomeLanguage") }}</span>
+          <FluidSelect
+            :model-value="locale"
+            :aria-label="t('guide.welcomeLanguage')"
+            align="end"
+            :options="locales.map((l) => ({ value: l.code, label: l.name, lang: l.code }))"
+            @update:model-value="(v) => setLocale(v as Locale)"
+          />
+        </div>
       </template>
 
       <template v-else-if="step === 1">

@@ -86,6 +86,8 @@ const exact: Record<string, string> = {
   "Transcription · Parakeet Ultra": "Transcription · Parakeet Ultra",
   "Réponse locale · Qwen3.5 4B (16 Go+)": "Local answers · Qwen3.5 4B (16 GB+)",
   "Réponse locale · Gemma 4 E2B": "Local answers · Gemma 4 E2B",
+  "Voix locale · Kokoro 82M": "Local voice · Kokoro 82M",
+  "Installe la voix locale Kokoro dans Modèles locaux.": "Install the Kokoro local voice in Local models.",
 
   // Coffre, sauvegardes, exports
   "Choisis un dossier en dehors de la sauvegarde.": "Choose a folder outside the backup.",

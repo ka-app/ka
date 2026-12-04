@@ -481,6 +481,21 @@ select:focus-visible {
   color: light-dark(#45454d, #bbb);
   font-size: 13px;
 }
+.setting-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin: 10px 0;
+  font-size: 13.5px;
+  color: var(--fg);
+}
+.setting-field > span {
+  color: var(--muted);
+  white-space: nowrap;
+}
 .note-actions {
   justify-content: flex-start;
   margin: 12px 0;
@@ -581,7 +596,12 @@ select:focus-visible {
 .name-fixes p{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0;padding:8px 12px;border:1px solid light-dark(#d4d4d4, #333333);border-radius:10px;background:var(--panel);pointer-events:auto}
 .name-fixes p span{margin-right:auto}
 .dock .name-fixes{max-height:30vh;overflow-y:auto;margin:8px 0 0}
-.delete-doc{display:inline-flex;gap:.4rem;align-items:center;margin:0 0 12px}
+.doc-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 22px}
+.doc-bar .back{margin:0;height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;font-size:13px;color:var(--fg)}
+.doc-bar-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.doc-bar-actions .control.icon-only{width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.doc-bar-actions .doc-delete{color:var(--muted)}
+.doc-bar-actions .doc-delete:hover:not(:disabled){color:var(--warm);background:color-mix(in srgb,var(--warm) 14%,transparent)}
 /* La page prend la largeur de la fenêtre. Les écrans de lecture restent en colonne : des lignes trop longues se lisent mal. */
 :root{--page:min(1760px, calc(100% - 64px))}
 .recent-head{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-bottom:12px}

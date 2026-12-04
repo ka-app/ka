@@ -308,11 +308,45 @@ export class App {
 
   // ---- Parcours courants ----
 
+  async submitEntry() {
+    const slider = await waitUntil(() => this.session.find(".vault-slider[role=slider]"), {
+      message: "slider de déverrouillage",
+    });
+    await this.session.execute(
+      `arguments[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return true;`,
+      slider,
+    );
+  }
+
+  async entryReady() {
+    return this.session.execute(
+      `const s = document.querySelector(".vault-slider[role=slider]"); return !!s && s.getAttribute("aria-disabled") !== "true";`,
+    );
+  }
+
+  async pickSelect(ariaLabel, optionText, { within } = {}) {
+    const trigger = await this.find("button.fluid-select-trigger", ariaLabel, { exact: true, within });
+    await this.clickElement(trigger);
+    try {
+      await waitUntil(() => this.session.execute(`return !!document.querySelector(".fluid-select-menu")`), {
+        timeout: 2_000,
+        message: "menu ouvert",
+      });
+    } catch {
+      await this.session.execute(
+        `arguments[0].focus(); arguments[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return true;`,
+        trigger,
+      );
+    }
+    const item = await this.find(".fluid-select-menu [role=menuitem]", optionText, { exact: false });
+    await this.clickElement(item);
+  }
+
   async createVault(password = PASSWORD) {
     const ui = UI[this.locale ?? "fr"];
     await this.find("h1", ui.create);
     await this.fill("#secret", password);
-    await this.click(ui.createButton);
+    await this.submitEntry();
     const phrase = await waitUntil(() => this.inner(".phrase"), { message: "phrase de récupération" });
     await this.clickElement(await waitUntil(() => this.session.find("label.check input[type=checkbox]")));
     await this.click(ui.openButton);
@@ -324,7 +358,7 @@ export class App {
     const ui = UI[this.locale ?? "fr"];
     await this.find("h1", ui.open);
     await this.fill("#secret", password);
-    await this.click(ui.unlock);
+    await this.submitEntry();
     return this.field();
   }
 

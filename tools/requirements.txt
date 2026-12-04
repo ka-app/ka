@@ -43,3 +43,4 @@ pyclipper==1.4.0
 omegaconf==2.4.0
 six==1.17.0
 colorlog==6.12.0
+espeakng-loader==0.2.4

@@ -85,10 +85,7 @@ it("ajouter un lien à la main puis le supprimer ; rejeter un lien le retire", a
   await app.clickElement(await app.find(".node-result", "Sillage"));
   await app.find(".node-title", "Sillage");
   await app.fill("input[aria-label='Nature du lien']", "est piloté par");
-  await app.session.execute(
-    `const s = document.querySelector("select[aria-label='Vers']"); s.value = arguments[0]; s.dispatchEvent(new Event("change", { bubbles: true }));`,
-    "PER:marine aubry",
-  );
+  await app.pickSelect("Vers", "Marine Aubry", { within: ".link-form" });
   await app.click("Ajouter", { within: ".link-form" });
   await relation("Sillage est piloté par Marine Aubry");
   assert.equal((await edge("PROJECT:sillage", "est piloté par", "PER:marine aubry"))?.status, "ajouté");

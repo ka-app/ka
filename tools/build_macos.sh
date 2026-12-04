@@ -6,11 +6,11 @@ npm ci
 uv venv --allow-existing --python 3.12 .build/venv
 python_bin=.build/venv/bin/python
 # Native wheels differ between Windows and Apple Silicon.
-awk '/^(pyinstaller|onnxruntime|tokenizers|numpy|faster-whisper|pypdfium2|pillow|av|tesserocr|requests|transcribe-cpp|transcribe-cpp-native|openpyxl|et-xmlfile|rapidocr|opencv-python-headless|shapely|pyclipper|omegaconf|six|colorlog)==/' tools/requirements.txt > .build/macos-requirements.txt
+awk '/^(pyinstaller|onnxruntime|tokenizers|numpy|faster-whisper|pypdfium2|pillow|av|tesserocr|requests|transcribe-cpp|transcribe-cpp-native|openpyxl|et-xmlfile|rapidocr|opencv-python-headless|shapely|pyclipper|omegaconf|six|colorlog|espeakng-loader)==/' tools/requirements.txt > .build/macos-requirements.txt
 uv pip install --python "$python_bin" -r .build/macos-requirements.txt
 "$python_bin" tools/prepare_resources.py
 "$python_bin" tools/notices.py
-"$python_bin" -m PyInstaller --noconfirm --onedir --console --name ka-worker --distpath src-tauri/resources --workpath .build/freeze --specpath .build --collect-all tesserocr --collect-all pypdfium2_raw --collect-all ctranslate2 --collect-all onnxruntime --collect-all transcribe_cpp_native --copy-metadata transcribe-cpp-native --collect-data faster_whisper --collect-all rapidocr --collect-submodules openpyxl --copy-metadata faster_whisper tools/worker.py
+"$python_bin" -m PyInstaller --noconfirm --onedir --console --name ka-worker --distpath src-tauri/resources --workpath .build/freeze --specpath .build --collect-all tesserocr --collect-all pypdfium2_raw --collect-all ctranslate2 --collect-all onnxruntime --collect-all transcribe_cpp_native --copy-metadata transcribe-cpp-native --collect-data faster_whisper --collect-all rapidocr --collect-all espeakng_loader --collect-submodules openpyxl --copy-metadata faster_whisper tools/worker.py
 if [[ "${COFFRE_COMMERCIAL:-}" == 1 ]]; then
   [[ -z "${COFFRE_TEST_LICENSE:-}" && -z "${COFFRE_LOCAL_UPDATE_CA:-}" ]] || { echo "Identité de test présente" >&2; exit 1; }
   : "${APPLE_SIGNING_IDENTITY:?Developer ID Application requis}"

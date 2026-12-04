@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, ScanText } from "@lucide/vue";
 import { call, type Doc, type Entity } from "./api";
 import { entityLabels, entityText } from "./entityText";
 import { t, errorText } from "./i18n";
+import FluidSelect from "./FluidSelect.vue";
 const props=defineProps<{doc:Doc;page:number;literal?:string;cid?:number;session:string}>();
 const emit=defineEmits<{changed:[Doc]}>();
 const rows=computed(()=>props.doc.passages.filter(p=>props.doc.kind!=="pdf"||p.page===props.page));
@@ -38,5 +39,5 @@ async function save(){
 <div class="passages" ref="area" @mouseup="select" @keyup="select"><p :class="{quoted:current.cid===cid}"><template v-for="(part,k) in parts" :key="k"><button v-if="part.entity" class="doc-chip entity-pill" :data-kind="part.entity.label" :title="entityLabels[part.entity.label]" @click="choose(part.entity)">{{part.text}}</button><template v-else>{{part.text}}</template></template></p></div>
 <small v-if="current.uncertain">{{t('app.uncertainReading')}}</small>
 <p v-if="!name" class="secondary">{{t('ui.tagHelp')}}</p>
-<form v-else @submit.prevent="save"><strong>{{name}}</strong><select v-model="label" :aria-label="t('ui.entityType')"><option v-for="(v,k) in entityLabels" :key="k" :value="k">{{v}}</option></select><button class="control" :disabled="busy">{{t('common.save')}}</button><button type="button" @click="name=''">{{t('common.cancel')}}</button></form>
+<form v-else @submit.prevent="save"><strong>{{name}}</strong><FluidSelect v-model="label" :aria-label="t('ui.entityType')" :options="Object.entries(entityLabels).map(([value,label])=>({value,label}))" /><button class="control" :disabled="busy">{{t('common.save')}}</button><button type="button" @click="name=''">{{t('common.cancel')}}</button></form>
 <p v-if="error" role="alert">{{error}}</p></template></section></template>

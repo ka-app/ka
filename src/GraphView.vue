@@ -6,6 +6,7 @@ import { ArrowLeft } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import ForceGraph from "./ForceGraph.vue";
 import EntityPage from "./EntityPage.vue";
+import FluidSelect from "./FluidSelect.vue";
 import { countKinds } from "./forceGraph";
 import {
   Search,
@@ -403,10 +404,13 @@ function sourceName(p: Proof) {
             <form v-if="selected.kind !== 'DOC'" class="link-form" @submit.prevent="addLink">
               <h3>{{ t("graphPage.createLink") }}</h3>
               <input v-model="linkLabel" maxlength="60" required :placeholder="t('graphPage.linkPlaceholder')" :aria-label="t('graphPage.linkKind')" />
-              <select v-model="linkTarget" required :aria-label="t('graphPage.to')">
-                <option value="" disabled>{{ t("graphPage.toEllipsis") }}</option>
-                <option v-for="n in order.filter((x) => x.kind !== 'DOC' && x.id !== selectedId).slice(0, 300)" :key="n.id" :value="n.id">{{ n.label }}</option>
-              </select>
+              <FluidSelect
+                v-model="linkTarget"
+                full
+                :placeholder="t('graphPage.toEllipsis')"
+                :aria-label="t('graphPage.to')"
+                :options="order.filter((x) => x.kind !== 'DOC' && x.id !== selectedId).slice(0, 300).map((n) => ({ value: n.id, label: n.label }))"
+              />
               <button class="control">{{ t("tasks.add") }}</button>
               <small class="secondary">{{ t("graphPage.addedNoProof") }}</small>
             </form>

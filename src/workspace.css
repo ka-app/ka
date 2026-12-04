@@ -11,6 +11,7 @@
   z-index: 6;
   user-select: none;
 }
+.windowbar .brand-avatar { vertical-align: middle; border-radius: 5px; margin-right: 5px; }
 .windowbar .brand {
   font-size: 23px;
   line-height: 1;
@@ -53,9 +54,7 @@
 }
 /* La rotation de la roue crantée est dans icons-motion.css. */
 .window-controls {
-  gap: 1px;
-  border-left: 1px solid light-dark(#e2e2e5, #333333);
-  padding-left: 8px;
+  gap: 2px;
 }
 .window-controls button,
 .map-tools button {

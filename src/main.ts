@@ -9,6 +9,7 @@ import "./voice.css";
 import "./controls.css";
 import "./fluid.css";
 import "./icons-motion.css";
+import "./theme-glass.css";
 import { tooltips, vFluid } from "./fluid";
 window.addEventListener("contextmenu", event => event.preventDefault());
 applyTheme();

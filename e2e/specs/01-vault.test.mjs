@@ -16,7 +16,7 @@ it("premier lancement : créer le coffre et noter la phrase de récupération", 
   await app.find("h1", "Créer ton coffre");
   await app.text("Première ouverture");
   await app.fill("#secret", PASSWORD);
-  await app.click("Créer le coffre");
+  await app.submitEntry();
   await app.find("h1", "Garde ces 12 mots.");
   phrase = (await app.inner(".phrase")).trim();
   assert.equal(phrase.split(/\s+/).length, 12, `phrase : ${phrase}`);
@@ -36,10 +36,10 @@ it("verrouiller depuis les réglages puis refuser un mauvais mot de passe", asyn
   await app.find("h1", "Ouvrir ton coffre");
   await app.text("Coffre chiffré");
   await app.fill("#secret", "pas le bon mot de passe");
-  await app.click("Déverrouiller");
+  await app.submitEntry();
   await app.find("h1", "Ouvrir ton coffre");
   // Le message d'erreur reste sur l'écran d'ouverture, sans ouvrir le coffre.
-  await waitUntil(async () => (await app.count("textarea")) === 0 && (await app.button("Déverrouiller")).enabled(), {
+  await waitUntil(async () => (await app.count("textarea")) === 0 && (await app.entryReady()), {
     message: "reste verrouillé",
   });
   await app.text(/mot de passe|déchiffr|incorrect|invalide/i);
@@ -62,7 +62,7 @@ it("mot de passe oublié : la phrase de récupération ouvre le coffre", async (
   await app.click("Mot de passe oublié");
   await app.find("label", "Phrase de récupération");
   await app.fill("#secret", phrase);
-  await app.click("Déverrouiller");
+  await app.submitEntry();
   await app.field();
   await app.text("Le code du portail est 4521.", { within: ".recent" });
 });

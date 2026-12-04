@@ -3,6 +3,7 @@ import {computed, ref, watch} from "vue";
 import {ArrowUpRight, Pencil} from "@lucide/vue";
 import {call} from "./api";
 import { t, errorText, intlLocale } from "./i18n";
+import FluidSelect from "./FluidSelect.vue";
 type Fields = {subject:string; value:string; date?:string; documentDate?:string; actor?:string; recipient?:string; due?:string; state?:string};
 type Fact = {id:number; item:string; title:string; kind:string; fields:Fields; review:string; quote:string; cid:number|null; imported:number|null; page:number};
 const props=defineProps<{session:string;space:string}>();
@@ -71,7 +72,7 @@ const stateName=(s:string)=>({"à faire":t("evidence.stateTodo"),"fait":t("evide
           <label>{{t('evidence.subject')}}<input v-model.trim="draft.subject" required></label><label>{{t('evidence.value')}}<input v-model.trim="draft.value" required></label>
           <label>{{t('evidence.factDate')}}<input v-model="draft.date" type="date"></label><label>{{t('evidence.documentDate')}}<input v-model="draft.documentDate" type="date"></label>
           <template v-if="f.kind==='engagement'"><label>{{t('evidence.actor')}}<input v-model.trim="draft.actor"></label><label>{{t('evidence.recipient')}}<input v-model.trim="draft.recipient"></label>
-          <label>{{t('evidence.dueLabel')}}<input type="date" v-model="draft.due"></label><label>{{t('evidence.state')}}<select v-model="draft.state"><option v-for="s in states" :key="s" :value="s">{{stateName(s)}}</option></select></label></template>
+          <label>{{t('evidence.dueLabel')}}<input type="date" v-model="draft.due"></label><label>{{t('evidence.state')}}<FluidSelect :model-value="draft.state ?? ''" full :aria-label="t('evidence.state')" :options="states.map((s)=>({value:s,label:stateName(s)}))" @update:model-value="(v)=>draft.state=v" /></label></template>
           <button class="control" :disabled="saving || !f.cid">{{t('evidence.confirmFix')}}</button><button type="button" @click="editing=undefined">{{t('common.cancel')}}</button>
         </form>
         <div v-else class="fact-actions"><button :disabled="saving||!f.cid" @click="edit(f)"><Pencil :size="14" aria-hidden="true"/> {{t('evidence.fix')}}</button><button v-if="f.review!=='confirmé'" :disabled="saving||!f.cid" @click="review(f,'confirmé')">{{t('common.confirm')}}</button><button v-if="f.review!=='rejeté'" :disabled="saving" @click="review(f,'rejeté')">{{t('evidence.reject')}}</button></div>

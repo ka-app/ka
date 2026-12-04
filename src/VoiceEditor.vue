@@ -21,6 +21,7 @@ import {
 import { entityLabels as labels, entityText } from "./entityText";
 import { t, errorText } from "./i18n";
 import { call, type Doc, type Entity } from "./api";
+import FluidSelect from "./FluidSelect.vue";
 const props = defineProps<{ doc: Doc; session: string }>();
 const emit = defineEmits<{
   changed: [Doc];
@@ -320,11 +321,11 @@ function enter(event: KeyboardEvent) {
           >
           <template v-else
             ><Tag aria-hidden="true" /><strong>{{ selection }}</strong
-            ><select v-model="type" :aria-label="t('ui.entityType')">
-              <option v-for="(label, key) in labels" :key="key" :value="key">
-                {{ label }}
-              </option></select
-            ><button class="control" :disabled="busy" @click="save(true)">
+            ><FluidSelect
+              v-model="type"
+              :aria-label="t('ui.entityType')"
+              :options="Object.entries(labels).map(([value, label]) => ({ value, label }))"
+            /><button class="control" :disabled="busy" @click="save(true)">
               {{ t("voice.tagSelection") }}
             </button></template
           >

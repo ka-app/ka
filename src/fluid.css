@@ -64,12 +64,12 @@ button:hover:not(:disabled) svg.lucide, button:focus-visible svg.lucide { stroke
 button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--fg-muted); outline-offset: 2px; border-radius: 6px; }
 
 /* --- Champs : un liseré qui ne bouge pas, un fond au survol, le liseré qui fonce au focus. --- */
-input:not([type="checkbox"]):not([type="color"]):not([type="radio"]), select, .prefs textarea, .rating textarea {
+input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):not([type="range"]), select, .prefs textarea, .rating textarea {
   border: 1px solid var(--border) !important; border-radius: 9px; background-color: transparent;
   transition: border-color 80ms ease, background-color 80ms ease;
 }
-input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):hover, select:hover, .rating textarea:hover { background-color: var(--hover); }
-input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):focus-visible, select:focus-visible, .prefs textarea:focus-visible, .rating textarea:focus-visible {
+input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):not([type="range"]):hover, select:hover, .rating textarea:hover { background-color: var(--hover); }
+input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):not([type="range"]):focus-visible, select:focus-visible, .prefs textarea:focus-visible, .rating textarea:focus-visible {
   border-color: color-mix(in oklab, var(--fg) 75%, transparent) !important; background-color: transparent; outline: none;
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--fg) 45%, transparent);
 }
