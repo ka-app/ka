@@ -1,0 +1,216 @@
+{
+  "questions": 186,
+  "with_answer": 150,
+  "without_answer": 36,
+  "recall@1": 78.0,
+  "recall@3": 91.3,
+  "recall@8": 100.0,
+  "file_recall@8": 100.0,
+  "mrr": 0.861,
+  "answered_correct": 68.7,
+  "answered_any": 74.0,
+  "wrong_refusal": 26.0,
+  "value_wrong_when_answered": 7.2,
+  "citation_precision_strict": 85.2,
+  "citation_precision_support": 87.5,
+  "answers_citing_expected": 96.4,
+  "correct_refusal": 88.9,
+  "hallucinated_on_no_answer": 11.1,
+  "unverified_draft_on_no_answer": 16.7,
+  "traps_passed": 62.5,
+  "traps_fallen": 2,
+  "latency_ms": {
+    "median": 3516,
+    "p95": 4912,
+    "max": 11479,
+    "first": 11479
+  },
+  "stages_ms": {
+    "retrievalMs": {
+      "median": 166,
+      "p95": 173,
+      "n": 186
+    },
+    "rankMs": {
+      "median": 2846,
+      "p95": 3929,
+      "n": 186
+    },
+    "writerMs": {
+      "median": 278,
+      "p95": 539,
+      "n": 153
+    },
+    "verifyMs": {
+      "median": 149,
+      "p95": 380,
+      "n": 145
+    },
+    "judgeMs": {
+      "median": 70,
+      "p95": 125,
+      "n": 145
+    }
+  },
+  "verdicts": {
+    "juste": 103,
+    "valeur manquante ou fausse": 8,
+    "refus à tort": 39,
+    "refus correct": 32,
+    "réponse inventée": 4
+  },
+  "modes": {
+    "answer": 113,
+    "calcul": 2,
+    "extracts": 18,
+    "missing": 53
+  },
+  "groups": {
+    "domain": {
+      "admin": {
+        "n": 38,
+        "recall8": 100.0,
+        "correct": 81.2,
+        "wrong_refusal": 15.6,
+        "correct_refusal": 100.0
+      },
+      "boulot": {
+        "n": 40,
+        "recall8": 100.0,
+        "correct": 76.5,
+        "wrong_refusal": 14.7,
+        "correct_refusal": 83.3
+      },
+      "divers": {
+        "n": 9,
+        "recall8": 100.0,
+        "correct": 83.3,
+        "wrong_refusal": 16.7,
+        "correct_refusal": 100.0
+      },
+      "santé": {
+        "n": 34,
+        "recall8": 100.0,
+        "correct": 57.7,
+        "wrong_refusal": 34.6,
+        "correct_refusal": 62.5
+      },
+      "travaux": {
+        "n": 39,
+        "recall8": 100.0,
+        "correct": 68.8,
+        "wrong_refusal": 28.1,
+        "correct_refusal": 100.0
+      },
+      "voyages": {
+        "n": 26,
+        "recall8": 100.0,
+        "correct": 45.0,
+        "wrong_refusal": 50.0,
+        "correct_refusal": 100.0
+      }
+    },
+    "lang": {
+      "en": {
+        "n": 24,
+        "recall8": 100.0,
+        "correct": 58.8,
+        "wrong_refusal": 29.4,
+        "correct_refusal": 100.0
+      },
+      "fr": {
+        "n": 162,
+        "recall8": 100.0,
+        "correct": 69.9,
+        "wrong_refusal": 25.6,
+        "correct_refusal": 86.2
+      }
+    },
+    "kind": {
+      "answer": {
+        "n": 137,
+        "recall8": 100.0,
+        "correct": 70.8,
+        "wrong_refusal": 23.4,
+        "correct_refusal": null
+      },
+      "refusal": {
+        "n": 25,
+        "recall8": null,
+        "correct": null,
+        "wrong_refusal": null,
+        "correct_refusal": 92.0
+      },
+      "trap": {
+        "n": 24,
+        "recall8": 100.0,
+        "correct": 46.2,
+        "wrong_refusal": 53.8,
+        "correct_refusal": 81.8
+      }
+    },
+    "source_type": {
+      "PDF": {
+        "n": 41,
+        "recall8": 100.0,
+        "correct": 70.7,
+        "wrong_refusal": 26.8,
+        "correct_refusal": null
+      },
+      "courriel": {
+        "n": 43,
+        "recall8": 100.0,
+        "correct": 55.8,
+        "wrong_refusal": 37.2,
+        "correct_refusal": null
+      },
+      "note": {
+        "n": 50,
+        "recall8": 100.0,
+        "correct": 82.0,
+        "wrong_refusal": 14.0,
+        "correct_refusal": null
+      },
+      "photo (OCR)": {
+        "n": 11,
+        "recall8": 100.0,
+        "correct": 72.7,
+        "wrong_refusal": 18.2,
+        "correct_refusal": null
+      },
+      "tableau": {
+        "n": 10,
+        "recall8": 100.0,
+        "correct": 50.0,
+        "wrong_refusal": 50.0,
+        "correct_refusal": null
+      },
+      "vocal (transcription)": {
+        "n": 10,
+        "recall8": 100.0,
+        "correct": 80.0,
+        "wrong_refusal": 10.0,
+        "correct_refusal": null
+      }
+    }
+  },
+  "setup": {
+    "packs": [
+      "search",
+      "rank",
+      "verify",
+      "entities",
+      "gemma",
+      "writer",
+      "writer_large"
+    ],
+    "writer": "gemma",
+    "files": 53,
+    "chunks": 104,
+    "errors": [],
+    "importMs": 296,
+    "extractMs": 3522,
+    "indexMs": 16556,
+    "os": "windows"
+  }
+}
