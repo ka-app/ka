@@ -25,10 +25,10 @@ function select(){
 }
 function choose(e:Entity){name.value=e.name;label.value=e.label;error.value="";}
 function step(delta:number){i.value+=delta;name.value="";error.value="";}
-async function save(){
+async function save(customLabel?: string){
  if(busy.value)return;
  busy.value=true;
- try{const d=await call<Doc>("document_tag",{id:props.doc.id,session:props.session,name:name.value,label:label.value});emit("changed",d);name.value="";}
+ try{const d=await call<Doc>("document_tag",{id:props.doc.id,session:props.session,name:name.value,label:customLabel??label.value});emit("changed",d);name.value="";}
  catch(e){error.value=errorText(e)}finally{busy.value=false}
 }
 </script>
@@ -39,5 +39,5 @@ async function save(){
 <div class="passages" ref="area" @mouseup="select" @keyup="select"><p :class="{quoted:current.cid===cid}"><template v-for="(part,k) in parts" :key="k"><button v-if="part.entity" class="doc-chip entity-pill" :data-kind="part.entity.label" :title="entityLabels[part.entity.label]" @click="choose(part.entity)">{{part.text}}</button><template v-else>{{part.text}}</template></template></p></div>
 <small v-if="current.uncertain">{{t('app.uncertainReading')}}</small>
 <p v-if="!name" class="secondary">{{t('ui.tagHelp')}}</p>
-<form v-else @submit.prevent="save"><strong>{{name}}</strong><FluidSelect v-model="label" :aria-label="t('ui.entityType')" :options="Object.entries(entityLabels).map(([value,label])=>({value,label}))" /><button class="control" :disabled="busy">{{t('common.save')}}</button><button type="button" @click="name=''">{{t('common.cancel')}}</button></form>
+<form v-else @submit.prevent="save()"><strong>{{name}}</strong><FluidSelect v-model="label" :aria-label="t('ui.entityType')" :options="Object.entries(entityLabels).map(([value,label])=>({value,label}))" /><button class="control" :disabled="busy">{{t('common.save')}}</button><button type="button" class="plain-action" :disabled="busy" @click="save('NONE')">{{t('voice.notAnEntity')}}</button><button type="button" @click="name=''">{{t('common.cancel')}}</button></form>
 <p v-if="error" role="alert">{{error}}</p></template></section></template>

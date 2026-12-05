@@ -64,6 +64,11 @@ pub fn clean(name: &str, kind: &str) -> Option<String> {
     if letters < 2 || text.chars().count() > 80 || words.len() > 6 {
         return None;
     }
+    // Un fragment de 2 lettres avec minuscule (« At » découpé dans « Atos ») est un faux positif ;
+    // seuls les sigles tout en majuscules (« UK », « IA », « RH ») passent à 2 lettres.
+    if letters == 2 && !text.chars().filter(|c| c.is_alphabetic()).all(char::is_uppercase) {
+        return None;
+    }
     // Un nom propre porte au moins une majuscule.
     if !text.chars().any(char::is_uppercase) {
         return None;

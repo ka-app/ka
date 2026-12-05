@@ -1,5 +1,6 @@
 use crate::vault::{Result, Vault, normalize};
 use regex::Regex;
+use rusqlite::params;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -102,14 +103,15 @@ static PROJECT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"\b(?i:projet)\s+({NAME})")).unwrap());
 static TECH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b[\p{Lu}][\p{Ll}\d]+[\p{Lu}][\p{L}\d]*\b").unwrap());
-static RELATION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-    r"^(?P<project>(?i:le projet|projet)\s+)?(?P<left>{NAME}|(?i:je|nous))\s+(?P<verb>(?i:utilise|utilisent|utilisons|travaille chez|travaillent chez|travaille pour|travaillent pour|a rejoint|rejoint|travaille avec|travaillent avec|collabore avec|collaborent avec|participe au projet|participent au projet|est basé à|est basée à|habite à|vit à|réside à))\s+(?P<object_project>(?i:le projet)\s+)?(?P<right>{NAME})(?:\s+(?i:et)\s+(?P<other>{NAME}))?(?:\s*[,.:!;]|\s+(?i:pour|depuis|dans|avec|pendant|à|au|aux|en|sur|comme|lors|chez|jusqu)\b|\s*$)"
-)).unwrap()
-});
+    // Règles explicites de hiérarchie, d'appartenance et d'historique.
+    static RELATION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"^(?P<project>(?i:le projet|projet)\s+)?(?P<left>{NAME}|(?i:je|nous))\s+(?P<verb>(?i:utilise|utilisent|utilisons|travaille chez|travaillent chez|travaille pour|travaillent pour|bosse chez|bossent chez|bosse pour|bossent pour|fait partie de|font partie de|fait partie d['’]|est membre de|sont membres de|a rejoint|rejoint|travaille avec|travaillent avec|collabore avec|collaborent avec|bosse avec|bossent avec|parle avec|parlent avec|échange avec|échangent avec|participe au projet|participent au projet|gère|gèrent|encadre|encadrent|manage|managent|supervise|supervisent|dirige|dirigent|pilote|pilotent|s['’]occupe de|s['’]occupent de|reporte à|reportent à|dépend de|dépendent de|rend compte à|rendent compte à|est rattaché à|est rattachée à|sont rattachés à|remplace|remplacent|est basé à|est basée à|habite à|vit à|réside à))\s*(?P<object_project>(?i:le projet|l['’]équipe de|la société|l['’]entreprise)\s+)?(?P<right>{NAME})(?:\s+(?i:et)\s+(?P<other>{NAME}))?(?:\s*[,.:!;]|\s+(?i:pour|depuis|dans|avec|pendant|à|au|aux|en|sur|comme|lors|chez|jusqu)\b|\s*$)"
+        )).unwrap()
+    });
 static ROLE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-    r"(?P<left>{NAME})\s+(?i:est)\s+(?i:le |la |l[’']|un |une )?(?P<role>(?i:responsable|chef de projet|cheffe de projet|client|cliente|fournisseur|partenaire|directeur|directrice|avocat|avocate))\s+(?i:du |de la |de l[’']|de |d[’'])(?P<kind>(?i:dossier |projet |société |cabinet ))?(?P<right>{NAME})"
+    r"(?P<left>{NAME})\s+(?i:est)\s+(?i:le |la |l[’']|un |une )?(?P<role>(?i:responsable|manager|chef de projet|cheffe de projet|chef|cheffe|supérieur|supérieure|patron|patronne|référent|référente|adjoint|adjointe|client|cliente|fournisseur|partenaire|directeur|directrice|avocat|avocate))\s+(?i:du |de la |de l[’']|de |d[’'])(?P<kind>(?i:dossier |projet |société |cabinet |équipe |l['’]équipe ))?(?P<right>{NAME})"
 )).unwrap()
 });
 static FIRST_PERSON: LazyLock<Regex> =
@@ -160,6 +162,13 @@ fn facts(
     if let Some(tags) = manual {
         crate::basics::add_manual(&c.text, &mut basics, &terms, tags);
     }
+    let is_ignored = |name: &str| {
+        manual
+            .and_then(|tags| tags.get(&normalize(name)))
+            .is_some_and(|l| l == "NONE")
+    };
+    terms.retain(|name, _| !is_ignored(name));
+    basics.retain(|span| !is_ignored(&span.label));
     for span in &basics {
         let wanted = normalize(&span.label);
         terms.retain(|name, kind| {
@@ -186,14 +195,29 @@ fn facts(
         };
         let left = &m["left"];
         // « Elle collabore avec… » : un pronom ou un mot courant en tête de phrase n'est pas un nom.
-        if !left.eq_ignore_ascii_case("je") && !left.eq_ignore_ascii_case("nous") && not_a_name(left) {
+        if !left.eq_ignore_ascii_case("je") && !left.eq_ignore_ascii_case("nous") && (not_a_name(left) || is_ignored(left)) {
             continue;
         }
-        let (kind, right_type) = match normalize(&m["verb"]).as_str() {
+        let norm_verb = normalize(&m["verb"]).replace('’', "'");
+        let (kind, right_type) = match norm_verb.as_str() {
             "utilise" | "utilisent" | "utilisons" => ("uses", "TERM"),
-            "travaille chez" | "travaillent chez" | "travaille pour" | "travaillent pour" | "a rejoint" | "rejoint" => ("works", "ORG"),
-            "collabore avec" | "collaborent avec" | "travaille avec" | "travaillent avec" => ("collaborates", "NAME"),
+            "travaille chez" | "travaillent chez" | "travaille pour" | "travaillent pour"
+            | "bosse chez" | "bossent chez" | "bosse pour" | "bossent pour"
+            | "a rejoint" | "rejoint" => ("works", "ORG"),
+            "fait partie de" | "font partie de" | "fait partie d'" => ("part_of", "ORG"),
+            "est membre de" | "sont membres de" => ("member_of", "ORG"),
+            "collabore avec" | "collaborent avec" | "travaille avec" | "travaillent avec"
+            | "bosse avec" | "bossent avec" | "parle avec" | "parlent avec"
+            | "echange avec" | "echangent avec" => ("collaborates", "PER"),
             "participe au projet" | "participent au projet" => ("contributes", "PROJECT"),
+            "pilote" | "pilotent" => ("pilote", "ORG"),
+            "gere" | "gerent" | "encadre" | "encadrent" | "manage" | "managent"
+            | "supervise" | "supervisent" | "dirige" | "dirigent"
+            | "s'occupe de" | "s'occupent de" => ("responsable", "NAME"),
+            "reporte a" | "reportent a" | "depend de" | "dependent de"
+            | "rend compte a" | "rendent compte a"
+            | "est rattache a" | "est rattachee a" | "sont rattaches a" => ("reporte à", "PER"),
+            "remplace" | "remplacent" => ("remplace", "PER"),
             _ => ("based", "LOC"),
         };
         let a = if left.eq_ignore_ascii_case("je") || left.eq_ignore_ascii_case("nous") {
@@ -220,18 +244,23 @@ fn facts(
             )
         };
         ids.insert(a.clone());
+        let obj_kind = m.name("object_project").map(|k| normalize(k.as_str()).replace('’', "'"));
         for right in [m.name("right"), m.name("other")]
             .into_iter()
             .flatten()
             .map(|x| x.as_str())
-            .filter(|x| !not_a_name(x))
+            .filter(|x| !not_a_name(x) && !is_ignored(x))
         {
             let b = g.term(
                 right,
                 if let Some(label) = manual.and_then(|tags| tags.get(&normalize(right))) {
                     label
-                } else if m.name("object_project").is_some() {
+                } else if obj_kind.as_deref().is_some_and(|k| k.contains("projet")) {
                     "PROJECT"
+                } else if obj_kind.as_deref().is_some_and(|k| k.contains("societe") || k.contains("entreprise")) {
+                    "ORG"
+                } else if obj_kind.as_deref().is_some_and(|k| k.contains("equipe")) {
+                    "PER"
                 } else {
                     fallback_type(right, &known, right_type)
                 },
@@ -248,13 +277,19 @@ fn facts(
         for m in ROLE.captures_iter(clause) {
             let tag = |name: &str| manual.and_then(|tags| tags.get(&normalize(name))).cloned();
             let (left, right) = (&m["left"], &m["right"]);
-            if not_a_name(left) || not_a_name(right) {
+            if not_a_name(left) || not_a_name(right) || is_ignored(left) || is_ignored(right) {
                 continue;
             }
-            let project = m.name("kind").is_some_and(|k| ["dossier", "projet"].contains(&k.as_str().trim().to_lowercase().as_str()));
+            let kind_word = m.name("kind").map(|k| normalize(k.as_str())).unwrap_or_default();
+            let project = kind_word.contains("dossier") || kind_word.contains("projet");
+            let role_norm = normalize(&m["role"]);
+            let role_kind = match role_norm.as_str() {
+                "manager" | "chef" | "cheffe" | "superieur" | "superieure" | "patron" | "patronne" | "referent" | "referente" => "responsable",
+                _ => role_norm.as_str(),
+            };
             let a = g.term(left, &tag(left).unwrap_or_else(|| fallback_type(left, &known, "PER").to_string()), c);
             let b = g.term(right, &tag(right).unwrap_or_else(|| if project { "PROJECT".into() } else { fallback_type(right, &known, "NAME").to_string() }), c);
-            g.link(&a, &b, &normalize(&m["role"]), c);
+            g.link(&a, &b, role_kind, c);
             ids.insert(a);
             ids.insert(b);
         }
@@ -299,16 +334,21 @@ fn facts(
             }
         }
     }
-    // « Cités ensemble » : même passage, aucune relation affirmée. Un passage qui énumère trop de noms est ignoré.
-    let mut together: Vec<&String> = ids
-        .iter()
-        .filter(|id| ["PER:", "ORG:", "PROJECT:", "LOC:"].iter().any(|p| id.starts_with(p)))
-        .collect();
-    together.sort();
-    if together.len() <= 6 {
-        for (i, a) in together.iter().enumerate() {
-            for b in &together[i + 1..] {
-                g.link(a, b, "together", c);
+    // « Cités ensemble » : dans une même phrase seulement (évite de relier deux personnes évoquées
+    // sur deux sujets différents dans un même vocal). Une phrase qui énumère trop de noms est ignorée.
+    for sentence in crate::basics::sentences(&c.text) {
+        let said = normalize(&c.text[sentence]);
+        let mut together: Vec<&String> = ids
+            .iter()
+            .filter(|id| ["PER:", "ORG:", "PROJECT:", "LOC:"].iter().any(|p| id.starts_with(p)))
+            .filter(|id| g.nodes.get(*id).is_some_and(|n| said.contains(&normalize(&n.label))))
+            .collect();
+        together.sort();
+        if together.len() <= 5 {
+            for (i, a) in together.iter().enumerate() {
+                for b in &together[i + 1..] {
+                    g.link(a, b, "together", c);
+                }
             }
         }
     }
@@ -403,7 +443,39 @@ pub(crate) fn build(v: &Vault, space: Option<&str>) -> Result<Graph> {
     Ok(graph)
 }
 
+fn ensure_extra_tables(db: &rusqlite::Connection) -> Result<()> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS graph_nodes(domain TEXT NOT NULL, id TEXT NOT NULL, label TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(domain, id));
+         CREATE TABLE IF NOT EXISTS graph_hidden_nodes(domain TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(domain, id));",
+    )?;
+    Ok(())
+}
+
+/// Vérifie qu'une entité détectée apparaît bien comme mot entier dans le passage (évite les sous-mots coupés comme « At » dans « Atos »).
+fn appears_as_whole_word(text: &str, name: &str) -> bool {
+    let n_text = normalize(text);
+    let n_name = normalize(name);
+    if n_name.is_empty() {
+        return false;
+    }
+    let bytes = n_text.as_bytes();
+    let is_word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut from = 0;
+    while let Some(pos) = n_text[from..].find(&n_name) {
+        let start = from + pos;
+        let end = start + n_name.len();
+        let left_ok = start == 0 || !is_word(bytes[start - 1]);
+        let right_ok = end == bytes.len() || !is_word(bytes[end]);
+        if left_ok && right_ok {
+            return true;
+        }
+        from = start + 1;
+    }
+    false
+}
+
 fn read(v: &Vault, space: Option<&str>) -> Result<Graph> {
+    ensure_extra_tables(&v.db)?;
     let domain = crate::spaces::domain(v, space)?;
     let mut graph = Graph { aliases: crate::people::aliases(v, &domain)?, ..Graph::default() };
     let mut docs = v.db.prepare(&format!(
@@ -417,10 +489,23 @@ fn read(v: &Vault, space: Option<&str>) -> Result<Graph> {
         graph.node(format!("doc:{id}"), &name, "DOC");
         collect_facts(v, &mut graph, &id)?;
     }
+    // Nœuds ajoutés explicitement (ex. « Moi », équipes, membres ajoutés en lot).
+    let mut nq = v.db.prepare("SELECT id,label,kind FROM graph_nodes WHERE domain=?1")?;
+    let extra_nodes = nq
+        .query_map([&domain], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (mut id, mut label, mut kind) in extra_nodes {
+        if let Some((canonical, canon_kind)) = graph.aliases.get(&normalize(&label)) {
+            label = canonical.clone();
+            kind = canon_kind.clone();
+            id = format!("{kind}:{}", normalize(&label));
+        }
+        graph.node(id, &label, &kind);
+    }
     let moved = unify(v, &domain, &mut graph)?;
     // Les corrections de liens de l'utilisateur survivent à la réindexation et restent de leur côté des cloisons.
     let mut q = v.db.prepare("SELECT source,target,kind,state FROM graph_links WHERE domain=?1")?;
-    let mut rows = q.query([domain])?;
+    let mut rows = q.query([&domain])?;
     while let Some(r) = rows.next()? {
         let mut key: (String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
         // Une décision prise sous un ancien nom suit le nom gardé.
@@ -436,6 +521,9 @@ fn read(v: &Vault, space: Option<&str>) -> Result<Graph> {
         match state.as_str() {
             "rejeté" => {
                 graph.edges.remove(&key);
+                if key.2 == "together" {
+                    graph.edges.remove(&(key.1.clone(), key.0.clone(), key.2.clone()));
+                }
             }
             _ => {
                 if let Some(edge) = graph.edges.get_mut(&key) {
@@ -446,6 +534,21 @@ fn read(v: &Vault, space: Option<&str>) -> Result<Graph> {
             }
         }
     }
+    // Nœuds masqués par l'utilisateur (« Pas une entité / Masquer du graphe »).
+    let mut hq = v.db.prepare("SELECT id FROM graph_hidden_nodes WHERE domain=?1")?;
+    let hidden: HashSet<String> = hq
+        .query_map([&domain], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if !hidden.is_empty() {
+        let mut hidden_ids = hidden.clone();
+        for id in &hidden {
+            if let Some(kept) = moved.get(id) {
+                hidden_ids.insert(kept.clone());
+            }
+        }
+        graph.nodes.retain(|id, _| !hidden_ids.contains(id));
+        graph.edges.retain(|_, e| !hidden_ids.contains(&e.source) && !hidden_ids.contains(&e.target));
+    }
     // Le pointillé ne double pas une relation déjà écrite.
     let related: HashSet<(String, String)> = graph
         .edges
@@ -455,6 +558,35 @@ fn read(v: &Vault, space: Option<&str>) -> Result<Graph> {
         .collect();
     graph.edges.retain(|_, e| e.kind != "together" || !related.contains(&(e.source.clone(), e.target.clone())));
     Ok(graph)
+}
+
+pub fn hide_node(v: &mut Vault, space: Option<&str>, id: &str) -> Result<Value> {
+    ensure_extra_tables(&v.db)?;
+    let domain = crate::spaces::domain(v, space)?;
+    let id = id.trim();
+    if id.is_empty() || id.starts_with("doc:") {
+        return Err("Nœud invalide.".into());
+    }
+    v.db.execute("INSERT OR REPLACE INTO graph_hidden_nodes VALUES(?1,?2)", params![domain, id])?;
+    v.db.execute("DELETE FROM graph_nodes WHERE domain=?1 AND id=?2", params![domain, id])?;
+    // Si le nom figure comme mention dans des documents du périmètre, on le marque aussi « NONE ».
+    if let Some((_, norm_name)) = id.split_once(':') {
+        let items: Vec<(String, String)> = {
+            let mut q = v.db.prepare(
+                "SELECT DISTINCT c.item, m.name FROM chunks c JOIN mentions m ON m.chunk=c.id JOIN items i ON i.id=c.item LEFT JOIN space_domain d ON d.id=i.space_id WHERE ifnull(d.domain,'')=?1 AND m.norm=?2",
+            )?;
+            let rows = q
+                .query_map(params![domain, norm_name], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            rows
+        };
+        let tx = v.db.transaction()?;
+        for (item_id, raw_name) in items {
+            let _ = crate::voice::classify(&tx, &item_id, Some((&raw_name, "NONE")));
+        }
+        tx.commit()?;
+    }
+    Ok(Value::Null)
 }
 
 pub fn review_link(v: &Vault, space: Option<&str>, a: &Value) -> Result<Value> {
@@ -471,6 +603,208 @@ pub fn review_link(v: &Vault, space: Option<&str>, a: &Value) -> Result<Value> {
         v.db.execute("INSERT OR REPLACE INTO graph_links VALUES(?1,?2,?3,?4,?5)", [domain.as_str(), source, target, kind, state])?;
     }
     Ok(Value::Null)
+}
+
+/// Résout un nom vers un nœud existant du graphe ou crée son identifiant + l'enregistre dans `graph_nodes`.
+fn resolve_or_register_node(
+    db: &rusqlite::Connection,
+    domain: &str,
+    graph: &Graph,
+    name: &str,
+    fallback_kind: &str,
+) -> Result<String> {
+    let name = name.trim();
+    let norm = normalize(name);
+    if let Some((canonical, label)) = graph.aliases.get(&norm) {
+        let id = format!("{label}:{}", normalize(canonical));
+        if graph.nodes.contains_key(&id) {
+            return Ok(id);
+        }
+    }
+    if let Some(node) = graph.nodes.values().find(|n| n.kind != "DOC" && n.kind != "SPEAKER" && normalize(&n.label) == norm) {
+        return Ok(node.id.clone());
+    }
+    let id = format!("{fallback_kind}:{norm}");
+    db.execute(
+        "INSERT OR IGNORE INTO graph_nodes VALUES(?1,?2,?3,?4)",
+        params![domain, id, name, fallback_kind],
+    )?;
+    db.execute("DELETE FROM graph_hidden_nodes WHERE domain=?1 AND id=?2", params![domain, id])?;
+    Ok(id)
+}
+
+/// Ajoute une relation nommée depuis un vocal, une note ou une fiche en résolvant les nœuds existants,
+/// ou en enregistrant proprement les nouveaux nœuds (« Moi », équipe, membre…) dans le graphe.
+pub fn add_named_link(v: &mut Vault, space: Option<&str>, a: &Value) -> Result<Value> {
+    ensure_extra_tables(&v.db)?;
+    let source_name = crate::arg(a, "source")?.trim();
+    let target_name = crate::arg(a, "target")?.trim();
+    let relation = crate::arg(a, "kind")?.trim();
+    let source_kind = a["sourceKind"].as_str().unwrap_or("PER");
+    let target_kind = a["targetKind"].as_str().unwrap_or("PER");
+    let doc_id = a["docId"].as_str();
+    let valid_kind = |k: &str| ["PER", "ORG", "LOC", "PROJECT", "TERM", "NAME", "ROLE", "EVENT", "METHOD"].contains(&k);
+    if source_name.is_empty()
+        || target_name.is_empty()
+        || normalize(source_name) == normalize(target_name)
+        || relation.is_empty()
+        || relation.chars().count() > 60
+        || !valid_kind(source_kind)
+        || !valid_kind(target_kind)
+    {
+        return Err("Lien invalide.".into());
+    }
+    // Classe les noms dans le document source s'ils y figurent.
+    if let Some(id) = doc_id {
+        let tx = v.db.transaction()?;
+        for (name, kind) in [(source_name, source_kind), (target_name, target_kind)] {
+            let exists_in_graph = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM annotations WHERE item=?1 AND norm=?2)",
+                params![id, normalize(name)],
+                |r| r.get::<_, bool>(0),
+            )?;
+            if !exists_in_graph {
+                let _ = crate::voice::classify(&tx, id, Some((name, kind)));
+            }
+        }
+        tx.commit()?;
+    }
+    let domain = crate::spaces::domain(v, space)?;
+    let graph = build(v, space)?;
+    let source_id = resolve_or_register_node(&v.db, &domain, &graph, source_name, source_kind)?;
+    let target_id = resolve_or_register_node(&v.db, &domain, &graph, target_name, target_kind)?;
+    if source_id == target_id {
+        return Err("Lien invalide.".into());
+    }
+    v.db.execute(
+        "INSERT OR REPLACE INTO graph_links VALUES(?1,?2,?3,?4,'ajouté')",
+        [domain.as_str(), source_id.as_str(), target_id.as_str(), relation],
+    )?;
+    Ok(json!({"source": source_id, "target": target_id, "kind": relation}))
+}
+
+/// Ajoute plusieurs liens d'un seul coup autour d'un nœud (membres d'une équipe, pilotes, projets, sous-groupes…).
+pub fn bulk_link(v: &mut Vault, space: Option<&str>, a: &Value) -> Result<Value> {
+    ensure_extra_tables(&v.db)?;
+    let anchor_id = crate::arg(a, "anchorId")?.trim();
+    let relation = crate::arg(a, "kind")?.trim();
+    let reverse = a["reverse"] == true;
+    let default_kind = a["defaultKind"].as_str().unwrap_or("PER");
+    let items = a["items"].as_array().ok_or("Liste vide.")?;
+    if anchor_id.is_empty() || relation.is_empty() || relation.chars().count() > 60 {
+        return Err("Lien invalide.".into());
+    }
+    let domain = crate::spaces::domain(v, space)?;
+    let graph = build(v, space)?;
+    let mut added = 0usize;
+    for item in items {
+        let node_id = if let Some(existing_id) = item["id"].as_str().filter(|s| !s.is_empty()) {
+            existing_id.to_owned()
+        } else {
+            let name = item["name"].as_str().unwrap_or("").trim();
+            if name.is_empty() {
+                continue;
+            }
+            let kind = item["kind"].as_str().unwrap_or(default_kind);
+            resolve_or_register_node(&v.db, &domain, &graph, name, kind)?
+        };
+        if node_id == anchor_id {
+            continue;
+        }
+        let (source, target) = if reverse { (node_id.as_str(), anchor_id) } else { (anchor_id, node_id.as_str()) };
+        v.db.execute(
+            "INSERT OR REPLACE INTO graph_links VALUES(?1,?2,?3,?4,'ajouté')",
+            [domain.as_str(), source, target, relation],
+        )?;
+        added += 1;
+    }
+    Ok(json!({"added": added}))
+}
+
+/// Fiche rapide « Nouvelle équipe / projet » : crée une note structurée et tous les liens du graphe en une action.
+pub fn create_team(v: &mut Vault, space: Option<&str>, a: &Value) -> Result<Value> {
+    ensure_extra_tables(&v.db)?;
+    let name = crate::arg(a, "name")?.trim();
+    let kind = a["kind"].as_str().unwrap_or("ORG");
+    if name.is_empty() || name.chars().count() > 160 || !["ORG", "PROJECT"].contains(&kind) {
+        return Err("Nom d’équipe ou de projet invalide.".into());
+    }
+    let parent = a["parent"].as_str().unwrap_or("").trim();
+    let location = a["location"].as_str().unwrap_or("").trim();
+    let manager = a["manager"].as_str().unwrap_or("").trim();
+    let split_list = |key: &str| -> Vec<String> {
+        a[key]
+            .as_array()
+            .map(|arr| arr.iter().filter_map(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect())
+            .unwrap_or_default()
+    };
+    let leads = split_list("leads");
+    let mut members = split_list("members");
+    if a["includeMe"] == true && !members.iter().any(|m| normalize(m) == "moi") {
+        members.push("Moi".into());
+    }
+    let projects = split_list("projects");
+
+    // Construit une note lisible et propre dans l'espace courant.
+    let mut lines = vec![format!("# {name}")];
+    if !parent.is_empty() {
+        lines.push(format!("- Fait partie de : {parent}"));
+    }
+    if !location.is_empty() {
+        lines.push(format!("- Lieu : {location}"));
+    }
+    if !leads.is_empty() {
+        lines.push(format!("- Pilotes / responsables : {}", leads.join(", ")));
+    }
+    if !manager.is_empty() {
+        lines.push(format!("- Rattaché à : {manager}"));
+    }
+    if !members.is_empty() {
+        lines.push(format!("- Membres : {}", members.join(", ")));
+    }
+    if !projects.is_empty() {
+        lines.push(format!("- Projets : {}", projects.join(", ")));
+    }
+    let note_body = lines.join("\n");
+    let doc_id = v.note_in(&note_body, space)?;
+    v.db.execute("UPDATE items SET title=?1 WHERE id=?2", params![name, doc_id])?;
+
+    let domain = crate::spaces::domain(v, space)?;
+    let graph = build(v, space)?;
+    let group_id = resolve_or_register_node(&v.db, &domain, &graph, name, kind)?;
+    let mut links = 0usize;
+    let mut link = |src: &str, dst: &str, rel: &str| -> Result<()> {
+        if src != dst {
+            v.db.execute("INSERT OR REPLACE INTO graph_links VALUES(?1,?2,?3,?4,'ajouté')", [domain.as_str(), src, dst, rel])?;
+            links += 1;
+        }
+        Ok(())
+    };
+    if !parent.is_empty() {
+        let p_id = resolve_or_register_node(&v.db, &domain, &graph, parent, "ORG")?;
+        link(&group_id, &p_id, "part_of")?;
+    }
+    if !location.is_empty() {
+        let l_id = resolve_or_register_node(&v.db, &domain, &graph, location, "LOC")?;
+        link(&group_id, &l_id, "based")?;
+    }
+    if !manager.is_empty() {
+        let m_id = resolve_or_register_node(&v.db, &domain, &graph, manager, "PER")?;
+        link(&group_id, &m_id, "reporte à")?;
+    }
+    for lead in &leads {
+        let id = resolve_or_register_node(&v.db, &domain, &graph, lead, "PER")?;
+        link(&id, &group_id, "pilote")?;
+    }
+    for member in &members {
+        let id = resolve_or_register_node(&v.db, &domain, &graph, member, "PER")?;
+        link(&id, &group_id, "member_of")?;
+    }
+    for proj in &projects {
+        let id = resolve_or_register_node(&v.db, &domain, &graph, proj, "PROJECT")?;
+        link(&id, &group_id, "part_of")?;
+    }
+    Ok(json!({"docId": doc_id, "nodeId": group_id, "links": links}))
 }
 
 pub fn voice_entities(v: &Vault, item: &str) -> Result<Value> {
@@ -496,29 +830,41 @@ fn collect_facts(v: &Vault, graph: &mut Graph, item: &str) -> Result<()> {
         let (norm, label) = entry?;
         manual.insert(norm, label);
     }
+    let mut cq = v.db.prepare_cached("SELECT item,id,text,page,start FROM chunks WHERE item=?1 ORDER BY id DESC")?;
+    let chunks: Vec<Chunk> = cq
+        .query_map([item], |r| {
+            Ok(Chunk {
+                item: r.get(0)?,
+                cid: r.get(1)?,
+                text: r.get(2)?,
+                page: r.get(3)?,
+                start: r.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let text_by_cid: HashMap<i64, &str> = chunks.iter().map(|c| (c.cid, c.text.as_str())).collect();
     let mut mentions: HashMap<i64, Vec<(String, String)>> = HashMap::new();
     let mut mq = v.db.prepare_cached("SELECT m.chunk,m.name,m.label FROM chunks c JOIN mentions m ON m.chunk=c.id WHERE c.item=?1 ORDER BY m.chunk,m.name,m.label")?;
     for row in mq.query_map([item], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))? {
         let (cid, name, kind): (i64, String, String) = row?;
+        // Un nom marqué « Pas une entité » disparaît du graphe.
+        if manual.get(&normalize(&name)).is_some_and(|l| l == "NONE") {
+            continue;
+        }
         // Un nom classé à la main reste tel qu'il a été sélectionné ; les autres sont nettoyés, ou écartés.
-        let name = if manual.contains_key(&normalize(&name)) { Some(name) } else { crate::entities::clean(&name, &kind) };
+        let is_manual = manual.contains_key(&normalize(&name));
+        let name = if is_manual { Some(name) } else { crate::entities::clean(&name, &kind) };
         let Some(name) = name else { continue };
+        // Écarte les sous-mots coupés par le modèle NER (« At » dans « Atos »).
+        if !is_manual && !text_by_cid.get(&cid).is_some_and(|t| appears_as_whole_word(t, &name)) {
+            continue;
+        }
         let list = mentions.entry(cid).or_default();
         if !list.iter().any(|(n, k)| *k == kind && normalize(n) == normalize(&name)) {
             list.push((name, kind));
         }
     }
-    let mut cq = v.db.prepare_cached("SELECT item,id,text,page,start FROM chunks WHERE item=?1 ORDER BY id DESC")?;
-    for row in cq.query_map([item], |r| {
-        Ok(Chunk {
-            item: r.get(0)?,
-            cid: r.get(1)?,
-            text: r.get(2)?,
-            page: r.get(3)?,
-            start: r.get(4)?,
-        })
-    })? {
-        let c = row?;
+    for c in chunks {
         facts(graph, &c, mentions.get(&c.cid).map(Vec::as_slice).unwrap_or_default(), Some(&manual));
     }
     Ok(())
@@ -651,6 +997,73 @@ mod tests {
             && e["target"] == "TERM:postgresql"));
         vault.remove(&id)?;
         assert!(snapshot(&vault)?["nodes"].as_array().unwrap().is_empty());
+        Ok(())
+    }
+    #[test]
+    fn ignore_entity_removes_word_from_mentions_and_graph() -> Result<()> {
+        assert_eq!(crate::entities::clean("Pareil", "PER"), None);
+        let dir = tempfile::tempdir()?;
+        let (mut vault, _) = Vault::create(dir.path(), "0042")?;
+        let id = vault.note("Zorglub travaille chez Rivage.")?;
+        crate::voice::annotate(&mut vault, &id, "Zorglub", "PER")?;
+        assert!(snapshot(&vault)?["nodes"].as_array().unwrap().iter().any(|n| n["label"] == "Zorglub"));
+        crate::voice::annotate(&mut vault, &id, "Zorglub", "NONE")?;
+        assert!(!snapshot(&vault)?["nodes"].as_array().unwrap().iter().any(|n| n["label"] == "Zorglub"));
+        Ok(())
+    }
+    #[test]
+    fn separate_sentences_do_not_create_together_edges_and_hierarchy_is_extracted() {
+        let text = "Samir Kazani gère Flavien Louillon. Nadia Benali bosse chez Rados.";
+        let chunk = Chunk { item: "a".into(), cid: 1, text: text.into(), page: 0, start: 0.0 };
+        let names = [("Samir Kazani", "PER"), ("Flavien Louillon", "PER"), ("Nadia Benali", "PER"), ("Rados", "ORG")]
+            .map(|(a, b)| (a.to_string(), b.to_string()));
+        let mut graph = Graph::default();
+        facts(&mut graph, &chunk, &names, None);
+        assert!(graph.edges.contains_key(&("PER:samir kazani".into(), "PER:flavien louillon".into(), "responsable".into())));
+        assert!(graph.edges.contains_key(&("PER:nadia benali".into(), "ORG:rados".into(), "works".into())));
+        // Deux personnes citées dans deux phrases différentes ne sont pas reliées par « together ».
+        assert!(!graph.edges.keys().any(|(a, b, k)| k == "together"
+            && ((a == "PER:samir kazani" && b == "PER:nadia benali") || (a == "PER:nadia benali" && b == "PER:samir kazani"))));
+    }
+    #[test]
+    fn subword_fragment_is_rejected_and_team_bulk_creation_works() -> Result<()> {
+        // « At » découpé dans « Atos » est écarté, alors qu'un sigle tout en majuscules (« IA », « UK ») passe.
+        assert_eq!(crate::entities::clean("At", "LOC"), None);
+        assert_eq!(crate::entities::clean("UK", "LOC"), Some("UK".into()));
+        assert!(!appears_as_whole_word("Dans Atos France", "At"));
+        assert!(appears_as_whole_word("Dans Atos France", "Atos"));
+
+        let dir = tempfile::tempdir()?;
+        let (mut vault, _) = Vault::create(dir.path(), "0042")?;
+        let created = create_team(
+            &mut vault,
+            None,
+            &json!({
+                "name": "Centre de compétences SIG",
+                "kind": "ORG",
+                "parent": "Atos",
+                "location": "Toulouse",
+                "manager": "Éric Rousseau",
+                "leads": ["Marina Potdevin", "Véronique Lévy"],
+                "members": ["Clarice Fotso", "Julien Faure"],
+                "includeMe": true,
+                "projects": []
+            }),
+        )?;
+        assert_eq!(created["nodeId"], "ORG:centre de competences sig");
+        let snap = snapshot(&vault)?;
+        let edges = snap["edges"].as_array().unwrap();
+        let has = |s: &str, k: &str, t: &str| edges.iter().any(|e| e["source"] == s && e["kind"] == k && e["target"] == t);
+        assert!(has("ORG:centre de competences sig", "part_of", "ORG:atos"));
+        assert!(has("ORG:centre de competences sig", "based", "LOC:toulouse"));
+        assert!(has("PER:marina potdevin", "pilote", "ORG:centre de competences sig"));
+        assert!(has("PER:clarice fotso", "member_of", "ORG:centre de competences sig"));
+        assert!(has("PER:moi", "member_of", "ORG:centre de competences sig"));
+
+        // Masquer un nœud le retire proprement du graphe.
+        hide_node(&mut vault, None, "PER:julien faure")?;
+        let after = snapshot(&vault)?;
+        assert!(!after["nodes"].as_array().unwrap().iter().any(|n| n["id"] == "PER:julien faure"));
         Ok(())
     }
 }

@@ -18,9 +18,47 @@ export type GraphEdge = {
 };
 const verbKeys = [
   "mentions", "lié à", "holds", "together", "uses", "works", "collaborates", "contributes", "based", "responsable",
+  "reporte à", "member_of", "part_of", "pilote", "ancien", "remplace",
   "chef de projet", "cheffe de projet", "client", "cliente", "fournisseur", "partenaire",
   "directeur", "directrice", "avocat", "avocate",
 ];
+/** Raccourcis de relations (hiérarchie, équipe, entreprise, projet, historique) proposés en un clic. */
+export const QUICK_RELATIONS = [
+  "member_of",
+  "part_of",
+  "pilote",
+  "responsable",
+  "reporte à",
+  "collaborates",
+  "works",
+  "directeur",
+  "contributes",
+  "ancien",
+  "remplace",
+  "client",
+  "partenaire",
+] as const;
+/** Relations structurelles affichées en mode « Hiérarchie & groupes ». */
+export const HIERARCHY_RELATIONS = new Set([
+  "member_of",
+  "part_of",
+  "pilote",
+  "responsable",
+  "reporte à",
+  "directeur",
+  "directrice",
+  "chef de projet",
+  "cheffe de projet",
+  "works",
+  "contributes",
+  "holds",
+  "ancien",
+  "remplace",
+]);
+/** Relations historiques (affichées en pointillés grisés pour distinguer passé et présent). */
+export const FORMER_RELATIONS = new Set(["ancien", "remplace"]);
+/** Relations d'appartenance à un groupe (utilisées pour les halos visuels et la cohésion). */
+export const GROUP_RELATIONS = new Set(["member_of", "part_of", "pilote", "works", "contributes"]);
 /** Les verbes des liens, dans la langue de l'interface. Les clés restent celles du cœur. */
 export const verbs = computed<Record<string, string>>(() =>
   Object.fromEntries(verbKeys.map((k) => [k, t(`data.verb_${k.replace(/ /g, "_")}` as Key)])),

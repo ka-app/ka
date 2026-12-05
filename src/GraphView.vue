@@ -2,6 +2,7 @@
 import OntologyView from "./OntologyView.vue";
 import RenameEntity from "./RenameEntity.vue";
 import EvidenceView from "./EvidenceView.vue";
+import TeamModal from "./TeamModal.vue";
 import { ArrowLeft } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import ForceGraph from "./ForceGraph.vue";
@@ -11,12 +12,16 @@ import { countKinds } from "./forceGraph";
 import {
   Search,
   ArrowUpRight,
+  ArrowLeftRight,
+  Ban,
+  Pencil,
+  Users,
   Waypoints,
   BookOpen,
   PanelTopOpen,
 } from "@lucide/vue";
 import { call, clock, type Item } from "./api";
-import { kindColor, sceneOf, verb, verbs } from "./relations";
+import { HIERARCHY_RELATIONS, kindColor, QUICK_RELATIONS, sceneOf, verb, verbs } from "./relations";
 import { t, errorText } from "./i18n";
 import { entityLabel } from "./entityText";
 type Node = { id: string; kind: string; label: string; rank?: number };
@@ -70,8 +75,12 @@ const allNodes = ref<Node[]>([]),
   allEdges = ref<Edge[]>([]),
   showSources = ref(false),
   showTogether = ref(true),
+  hierarchyOnly = ref(false),
+  showTeamModal = ref(false),
   linkTarget = ref(""),
   linkLabel = ref(""),
+  linkReverse = ref(false),
+  showRename = ref(false),
   selectedId = ref(""),
   query = ref(""),
   tab = ref("graphe"),
@@ -144,7 +153,8 @@ const edges = computed(() =>
   allEdges.value.filter(
     (e) =>
       (showSources.value || e.kind !== "mentions") &&
-      (showTogether.value || e.kind !== "together"),
+      (showTogether.value || e.kind !== "together") &&
+      (!hierarchyOnly.value || HIERARCHY_RELATIONS.has(e.kind)),
   ),
 );
 const nodes = computed(() =>
@@ -166,13 +176,52 @@ async function review(edge: { source: string; target: string; kind: string }, st
     issue.value = errorText(err);
   }
 }
+function canonicalRelation(raw: string) {
+  const clean = raw.trim();
+  const match = QUICK_RELATIONS.find((k) => verb(k).toLowerCase() === clean.toLowerCase());
+  return match ?? clean;
+}
 async function addLink() {
-  const kind = linkLabel.value.trim();
+  const kind = canonicalRelation(linkLabel.value);
   if (!selectedId.value || !linkTarget.value || !kind) return;
-  await review({ source: selectedId.value, target: linkTarget.value, kind }, "ajouté");
+  const source = linkReverse.value ? linkTarget.value : selectedId.value;
+  const target = linkReverse.value ? selectedId.value : linkTarget.value;
+  await review({ source, target, kind }, "ajouté");
   linkLabel.value = "";
   linkTarget.value = "";
+  linkReverse.value = false;
 }
+function defineFromTogether(e: Edge) {
+  const other = e.source === selectedId.value ? e.target : e.source;
+  linkTarget.value = other;
+  linkReverse.value = false;
+  if (!linkLabel.value.trim()) linkLabel.value = verb("responsable");
+}
+async function hideSelectedNode() {
+  if (!selectedId.value || selectedId.value.startsWith("doc:")) return;
+  try {
+    await call("graph_hide_node", {
+      session: props.session,
+      space: props.space || null,
+      id: selectedId.value,
+    });
+    selectedId.value = "";
+    await load();
+    emit("changed");
+  } catch (err) {
+    issue.value = errorText(err);
+  }
+}
+async function onTeamCreated(res: { docId: string; nodeId: string; links: number }) {
+  showTeamModal.value = false;
+  await load();
+  selectedId.value = res.nodeId;
+  emit("changed");
+}
+const renamableOthers = computed(() =>
+  [...new Set(allNodes.value.filter((n) => renamable.includes(n.kind) && n.id !== selectedId.value).map((n) => n.label))]
+    .sort((a, b) => a.localeCompare(b)),
+);
 const byId = computed(() => new Map(nodes.value.map((n) => [n.id, n])));
 const selected = computed(() => byId.value.get(selectedId.value));
 // Le canevas tient des milliers de points : la carte montre tout ce qui a au moins un lien.
@@ -210,6 +259,8 @@ const scene = computed(() => {
 const marked = computed(() => (query.value.trim() ? new Set(matches.value.slice(0, 200).map((n) => n.id)) : undefined));
 function pick(id: string) {
   selectedId.value = id;
+  showRename.value = false;
+  linkReverse.value = false;
   query.value = "";
 }
 const kindOf = (kind: string) => types.value[kind] ?? [kind, "#aeaeae"];
@@ -266,8 +317,12 @@ function sourceName(p: Proof) {
       @renamed="renamed"
     />
     <div v-if="tab === 'graphe' && !entityId" class="graph-options">
-      <label><input type="checkbox" v-model="showSources" /> {{ t("graphPage.showSources") }}</label>
+      <label><input type="checkbox" v-model="hierarchyOnly" /> {{ t("graphPage.hierarchyMode") }}</label>
       <label><input type="checkbox" v-model="showTogether" /> {{ t("graphPage.showTogether") }}</label>
+      <label><input type="checkbox" v-model="showSources" /> {{ t("graphPage.showSources") }}</label>
+      <button type="button" class="control team-btn" @click="showTeamModal = true">
+        <Users :size="14" aria-hidden="true" />{{ t("graphPage.newTeam") }}
+      </button>
     </div>
     <div v-if="tab === 'graphe' && !entityId && legend.length" class="legend" role="group" :aria-label="t('graphPage.legend')">
       <button
@@ -338,21 +393,45 @@ function sourceName(p: Proof) {
             <div class="node-type" :style="{ color: kindOf(selected.kind)[1] }">
               {{ kindOf(selected.kind)[0] }}
             </div>
-            <h2 class="node-title">{{ selected.label }}</h2>
+            <div class="node-head-row">
+              <h2 class="node-title">{{ selected.label }}</h2>
+              <div class="node-head-actions">
+                <button
+                  v-if="renamable.includes(selected.kind)"
+                  type="button"
+                  class="icon-action node-rename-btn"
+                  :title="t('graphPage.renameThis')"
+                  :aria-label="t('graphPage.renameThis')"
+                  :aria-expanded="showRename"
+                  @click="showRename = !showRename"
+                >
+                  <Pencil :size="14" aria-hidden="true" />
+                </button>
+                <button
+                  v-if="selected.kind !== 'DOC'"
+                  type="button"
+                  class="icon-action node-rename-btn"
+                  :title="t('graphPage.hideNode')"
+                  :aria-label="t('graphPage.hideNode')"
+                  @click="hideSelectedNode"
+                >
+                  <Ban :size="14" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <button v-if="selected.kind !== 'DOC'" class="control open-page" @click="openEntity(selected.id)">
               <PanelTopOpen :size="14" aria-hidden="true" />{{ t("graphPage.openPage") }}
             </button>
-            <details v-if="renamable.includes(selected.kind)" :key="selected.id" class="node-rename">
-              <summary>{{ t("graphPage.renameThis") }}</summary>
-              <RenameEntity
-                :session="session"
-                :space="space"
-                :name="selected.label"
-                :kind="selected.kind"
-                :others="allNodes.filter((n) => n.kind === selected!.kind && n.id !== selected!.id).map((n) => n.label)"
-                @renamed="renamed"
-              />
-            </details>
+            <RenameEntity
+              v-if="showRename && renamable.includes(selected.kind)"
+              :key="selected.id"
+              :session="session"
+              :space="space"
+              :name="selected.label"
+              :kind="selected.kind"
+              :others="renamableOthers"
+              @renamed="showRename = false; renamed($event)"
+            />
             <button
               v-if="selected.kind === 'DOC'"
               class="source-jump"
@@ -376,7 +455,11 @@ function sourceName(p: Proof) {
                 {{ nodeName(e.source) }} <em>{{ verb(e.kind) }}</em>
                 {{ nodeName(e.target) }}
               </button>
-              <div v-if="e.kind !== 'mentions' && e.kind !== 'together'" class="link-actions">
+              <div v-if="e.kind === 'together'" class="link-actions">
+                <button @click="defineFromTogether(e)">{{ t("graphPage.defineLink") }}</button>
+                <button @click="review(e, 'rejeté')">{{ t("graphPage.unlink") }}</button>
+              </div>
+              <div v-else-if="e.kind !== 'mentions'" class="link-actions">
                 <small>{{ statusName(e.status) }}</small>
                 <button v-if="e.status === 'proposé'" @click="review(e, 'confirmé')">{{ t("common.confirm") }}</button>
                 <button v-if="e.status !== 'ajouté'" @click="review(e, 'rejeté')">{{ t("evidence.reject") }}</button>
@@ -402,7 +485,34 @@ function sourceName(p: Proof) {
               </details>
             </article>
             <form v-if="selected.kind !== 'DOC'" class="link-form" @submit.prevent="addLink">
-              <h3>{{ t("graphPage.createLink") }}</h3>
+              <div class="link-form-head">
+                <h3>{{ t("graphPage.createLink") }}</h3>
+                <button
+                  type="button"
+                  class="swap-btn"
+                  :title="t('graphPage.swapDirection')"
+                  @click="linkReverse = !linkReverse"
+                >
+                  <ArrowLeftRight :size="13" aria-hidden="true" />{{ t("graphPage.swapShort") }}
+                </button>
+              </div>
+              <p class="link-preview">
+                <strong>{{ linkReverse ? (linkTarget ? nodeName(linkTarget) : "…") : selected.label }}</strong>
+                <span>{{ linkLabel.trim() || "…" }}</span>
+                <strong>{{ linkReverse ? selected.label : (linkTarget ? nodeName(linkTarget) : "…") }}</strong>
+              </p>
+              <div class="quick-relations" role="group" :aria-label="t('graphPage.quickRelations')">
+                <button
+                  v-for="rel in QUICK_RELATIONS"
+                  :key="rel"
+                  type="button"
+                  class="quick-rel"
+                  :class="{ on: canonicalRelation(linkLabel) === rel }"
+                  @click="linkLabel = verb(rel)"
+                >
+                  {{ verb(rel) }}
+                </button>
+              </div>
               <input v-model="linkLabel" maxlength="60" required :placeholder="t('graphPage.linkPlaceholder')" :aria-label="t('graphPage.linkKind')" />
               <FluidSelect
                 v-model="linkTarget"
@@ -446,6 +556,14 @@ function sourceName(p: Proof) {
         }
       "
     />
+    <TeamModal
+      v-if="showTeamModal"
+      :session="session"
+      :space="space"
+      :nodes="allNodes"
+      @close="showTeamModal = false"
+      @created="onTeamCreated"
+    />
   </main>
 </template>
 <style scoped>
@@ -456,7 +574,20 @@ function sourceName(p: Proof) {
 .legend button[aria-pressed="false"]{opacity:.45}
 .legend button[aria-pressed="false"] i{background:transparent!important;outline:1px solid var(--muted)}
 .open-page{display:inline-flex;gap:.4rem;align-items:center;margin:0 0 .8rem;font-size:.8rem}
-.graph-options{display:flex;gap:1.2rem;flex-wrap:wrap;margin:.4rem 0 .8rem;color:var(--muted);font-size:.85rem}
+.node-head-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.node-head-row .node-title{margin:0;min-width:0;overflow-wrap:anywhere}
+.node-head-actions{display:flex;gap:.3rem;flex:none}
+.node-rename-btn{width:30px;height:30px;flex:none}
+.graph-options{display:flex;gap:1.2rem;flex-wrap:wrap;align-items:center;margin:.4rem 0 .8rem;color:var(--muted);font-size:.85rem}
+.team-btn{margin-left:auto;font-size:.8rem;padding:.35rem .7rem}
 .link-actions{display:flex;gap:.6rem;align-items:center;font-size:.8rem}.link-actions small{color:var(--muted)}.link-actions button{text-decoration:underline}
 .link-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;margin-top:1rem}.link-form h3{font-size:.9rem;margin:0}.link-form input,.link-form select{background:light-dark(#ffffff, #171717);border:1px solid var(--line);border-radius:8px;padding:.45rem;color:inherit;width:100%;min-width:0}
+.link-form-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-width:0}
+.swap-btn{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--muted);padding:.2rem .5rem;border:1px solid var(--line);border-radius:7px;flex:none;white-space:nowrap}
+.swap-btn:hover{color:inherit;border-color:light-dark(#9a9aa2,#666)}
+.link-preview{margin:0;font-size:.8rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
+.link-preview strong{color:inherit;font-weight:540}
+.quick-relations{display:flex;flex-wrap:wrap;gap:.3rem}
+.quick-rel{padding:.2rem .5rem;border:1px solid var(--line);border-radius:999px;font-size:.75rem;color:var(--muted);transition:background .15s,border-color .15s,color .15s}
+.quick-rel:hover,.quick-rel.on{background:light-dark(#efeff1,#282828);border-color:light-dark(#9a9aa2,#6f6f6f);color:inherit}
 </style>

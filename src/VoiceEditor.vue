@@ -6,6 +6,8 @@ import {
   Tag,
   RefreshCw,
   ArrowUpRight,
+  Ban,
+  Sparkles,
   UserRound,
   Building2,
   MapPin,
@@ -22,6 +24,7 @@ import { entityLabels as labels, entityText } from "./entityText";
 import { t, errorText } from "./i18n";
 import { call, type Doc, type Entity } from "./api";
 import FluidSelect from "./FluidSelect.vue";
+import StructurePanel from "./StructurePanel.vue";
 const props = defineProps<{ doc: Doc; session: string }>();
 const emit = defineEmits<{
   changed: [Doc];
@@ -38,6 +41,7 @@ const base = ref(""),
   confirmRetry = ref(false),
   issue = ref(""),
   busy = ref(false);
+const structure = ref<InstanceType<typeof StructurePanel>>();
 const area = ref<HTMLTextAreaElement>(),
   titleField = ref<HTMLInputElement>();
 const icons = {
@@ -229,8 +233,17 @@ function enter(event: KeyboardEvent) {
       <section class="transcript-card">
         <header>
           <h3>{{ t("voice.transcript") }}</h3>
-          <button v-if="!editing" class="control" @click="begin">
-            <Pencil aria-hidden="true" />{{ t("common.edit") }}</button
+          <span v-if="!editing" class="edit-controls"
+            ><button
+              v-if="doc.transcript?.trim()"
+              class="control"
+              :disabled="busy || structure?.running"
+              @click="structure?.run()"
+            >
+              <Sparkles aria-hidden="true" />{{ structure?.running ? t("voice.structuring") : t("voice.structureAI") }}</button
+            ><button class="control" @click="begin">
+              <Pencil aria-hidden="true" />{{ t("common.edit") }}
+            </button></span
           ><span v-else class="edit-controls"
             ><button class="plain-action" @click="cancel" :disabled="busy">
               {{ t("common.cancel") }}</button
@@ -317,6 +330,17 @@ function enter(event: KeyboardEvent) {
               >
                 {{ label }}
               </button>
+              <button
+                type="button"
+                class="entity-pill ignore-pill"
+                @click="
+                  type = 'NONE';
+                  save(true);
+                "
+                :disabled="busy"
+              >
+                <Ban :size="13" aria-hidden="true" />{{ t("voice.notAnEntity") }}
+              </button>
             </div></template
           >
           <template v-else
@@ -331,6 +355,7 @@ function enter(event: KeyboardEvent) {
           >
         </div>
       </section>
+      <StructurePanel ref="structure" :doc="doc" :session="session" kind="audio" @changed="emit('changed', $event)" />
       <div
         v-if="suggested && suggested !== doc.title && !editing"
         class="title-suggestion"
@@ -373,3 +398,97 @@ function enter(event: KeyboardEvent) {
     <p v-if="issue" role="alert" class="notice">{{ issue }}</p>
   </div>
 </template>
+<style scoped>
+.ignore-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-style: dashed;
+  opacity: 0.85;
+}
+.ignore-pill:hover {
+  opacity: 1;
+}
+.structure-panel {
+  margin: 14px 0;
+  padding: 16px 18px;
+  border-radius: 13px;
+  border: 1px solid light-dark(#dcdce2, #383838);
+  background: light-dark(#f8f8fa, #19191b);
+  display: grid;
+  gap: 14px;
+}
+.structure-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.structure-head h3,
+.structure-block h4 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 560;
+}
+.structure-block {
+  display: grid;
+  gap: 10px;
+}
+.structure-text {
+  width: 100%;
+  min-height: 96px;
+  max-height: 260px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid light-dark(#cfcfd4, #3d3d3d);
+  background: light-dark(#ffffff, #121212);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.structure-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.extracted-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid light-dark(#e2e2e5, #323236);
+  background: light-dark(#ffffff, #141416);
+}
+.extracted-row.done {
+  opacity: 0.65;
+}
+.rel-name {
+  flex: 1 1 130px;
+  min-width: 110px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid light-dark(#d4d4da, #3b3b40);
+  background: light-dark(#fafafa, #1c1c20);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.small-icon {
+  width: 30px;
+  height: 30px;
+}
+.added-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: light-dark(#247a49, #7fd8a4);
+  font-weight: 520;
+}
+</style>

@@ -144,25 +144,27 @@ pub fn apply_annotations(db: &Connection, id: &str) -> Result<()> {
                     "DELETE FROM mentions WHERE chunk=?1 AND norm=?2",
                     params![cid, norm],
                 )?;
-                // A manual full name takes precedence over fragments that occur only inside it.
-                let remaining = regex.replace_all(text, " ");
-                let fragments = db
-                    .prepare("SELECT DISTINCT norm FROM mentions WHERE chunk=?1")?
-                    .query_map([cid], |r| r.get::<_, String>(0))?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                for fragment in fragments {
-                    let word = Regex::new(&format!(r"\b{}\b", regex::escape(&fragment)))?;
-                    if word.is_match(&norm) && !word.is_match(&remaining) {
-                        db.execute(
-                            "DELETE FROM mentions WHERE chunk=?1 AND norm=?2",
-                            params![cid, fragment],
-                        )?;
+                if label != "NONE" {
+                    // A manual full name takes precedence over fragments that occur only inside it.
+                    let remaining = regex.replace_all(text, " ");
+                    let fragments = db
+                        .prepare("SELECT DISTINCT norm FROM mentions WHERE chunk=?1")?
+                        .query_map([cid], |r| r.get::<_, String>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    for fragment in fragments {
+                        let word = Regex::new(&format!(r"\b{}\b", regex::escape(&fragment)))?;
+                        if word.is_match(&norm) && !word.is_match(&remaining) {
+                            db.execute(
+                                "DELETE FROM mentions WHERE chunk=?1 AND norm=?2",
+                                params![cid, fragment],
+                            )?;
+                        }
                     }
+                    db.execute(
+                        "INSERT INTO mentions VALUES(?1,?2,?3,?4)",
+                        params![cid, label, name, norm],
+                    )?;
                 }
-                db.execute(
-                    "INSERT INTO mentions VALUES(?1,?2,?3,?4)",
-                    params![cid, label, name, norm],
-                )?;
             }
         }
         if !found {
@@ -220,7 +222,7 @@ pub(crate) fn classify(tx: &Connection, id: &str, tag: Option<(&str, &str)>) -> 
             || name.chars().count() > 160
             || !name.chars().any(char::is_alphanumeric)
             || name.contains(['\n', '\r'])
-            || !["PER", "ORG", "LOC", "PROJECT", "TERM", "NAME", "ROLE", "DATE", "MONEY", "CONTACT", "EVENT", "METHOD"].contains(&label)
+            || !["PER", "ORG", "LOC", "PROJECT", "TERM", "NAME", "ROLE", "DATE", "MONEY", "CONTACT", "EVENT", "METHOD", "NONE"].contains(&label)
         {
             return Err("Sélectionne un nom dans le texte et choisis son type.".into());
         }
