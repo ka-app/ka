@@ -65,7 +65,8 @@ DOCS = {
         "Traitement : Bisoprolol 2,5 mg le matin. Kardégic 75 le midi.\n"
         "Allergie : pénicilline.\n"
         "Mutuelle : Harmonie, contrat n° HM-55410.\n\n"
-        "Moi (Nora) : pas d'allergie connue. Groupe sanguin O+."),
+        "Moi (Nora) : pas d'allergie connue. Groupe sanguin O+.\n"
+        "Dentiste (Dr Leduc) : il faudra reprendre rendez-vous vers fin octobre."),
     "Mutuelle - remboursement lunettes.eml": eml(
         "Mon, 2 Mar 2026 09:00:00 +0100", "Mutuelle Ondine <ne-pas-repondre@ondine.example>", NORA,
         "Votre remboursement du 27/02",
@@ -267,6 +268,11 @@ QUESTIONS = [
     ("answer", "Quels sont les créneaux du club d'escalade ?", "club escalade", ["mardi"]),
     ("refusal", "Quand est l'anniversaire de Yanis ?", None, [], ["18 avril"]),
     ("refusal", "Combien coûte la cotisation du club de foot de Malo ?", None, [], ["185"]),
+    # Pièges « même personne, même moment »
+    ("refusal", "Combien de prises de paracétamol par jour mon père peut-il prendre ?", None, [], ["4"]),
+    ("refusal", "Quand est mon rendez-vous chez le pédiatre ?", None, [], ["3 février"]),
+    ("refusal", "Quelle est la date de mon entretien annuel de l'an prochain ?", None, [], ["26 février"]),
+    ("refusal", "Quand est mon prochain rendez-vous chez le dentiste ?", None, [], ["fin octobre"]),
 ]
 
 
