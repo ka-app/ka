@@ -240,7 +240,9 @@ const adjacent = computed(() =>
       (e) => e.source === selectedId.value || e.target === selectedId.value,
     )
     .sort(
-      (a, b) => Number(a.kind === "mentions") - Number(b.kind === "mentions"),
+      (a, b) =>
+        Number(a.kind === "mentions") - Number(b.kind === "mentions") ||
+        Number(a.kind === "together") - Number(b.kind === "together"),
     ),
 );
 // La sélection n'enlève aucun point : elle ajoute seulement ceux qui manquaient à la carte.
@@ -455,7 +457,7 @@ function sourceName(p: Proof) {
                 {{ nodeName(e.source) }} <em>{{ verb(e.kind) }}</em>
                 {{ nodeName(e.target) }}
               </button>
-              <div v-if="e.kind === 'together'" class="link-actions">
+              <div v-if="e.kind === 'together'" class="together-actions">
                 <button @click="defineFromTogether(e)">{{ t("graphPage.defineLink") }}</button>
                 <button @click="review(e, 'rejeté')">{{ t("graphPage.unlink") }}</button>
               </div>
@@ -580,7 +582,7 @@ function sourceName(p: Proof) {
 .node-rename-btn{width:30px;height:30px;flex:none}
 .graph-options{display:flex;gap:1.2rem;flex-wrap:wrap;align-items:center;margin:.4rem 0 .8rem;color:var(--muted);font-size:.85rem}
 .team-btn{margin-left:auto;font-size:.8rem;padding:.35rem .7rem}
-.link-actions{display:flex;gap:.6rem;align-items:center;font-size:.8rem}.link-actions small{color:var(--muted)}.link-actions button{text-decoration:underline}
+.link-actions,.together-actions{display:flex;gap:.6rem;align-items:center;font-size:.8rem}.link-actions small,.together-actions small{color:var(--muted)}.link-actions button,.together-actions button{text-decoration:underline}
 .link-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;margin-top:1rem}.link-form h3{font-size:.9rem;margin:0}.link-form input,.link-form select{background:light-dark(#ffffff, #171717);border:1px solid var(--line);border-radius:8px;padding:.45rem;color:inherit;width:100%;min-width:0}
 .link-form-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-width:0}
 .swap-btn{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--muted);padding:.2rem .5rem;border:1px solid var(--line);border-radius:7px;flex:none;white-space:nowrap}
