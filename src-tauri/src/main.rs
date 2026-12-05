@@ -464,6 +464,29 @@ fn run(s: &AppState, app: &AppHandle, op: &str, a: Value) -> Result<Value> {
         "page_notes" => spaces::save_notes(v, scope, arg(&a, "notes")?, arg(&a, "base")?)?,
         "page_summarize" => spaces::summarize(v, e, scope)?,
         "link_review" => graph::review_link(v, scope, &a)?,
+        "graph_link_named" => graph::add_named_link(v, scope, &a)?,
+        "graph_bulk_link" => graph::bulk_link(v, scope, &a)?,
+        "graph_hide_node" => graph::hide_node(v, scope, arg(&a, "id")?)?,
+        "team_create" => graph::create_team(v, scope, &a)?,
+        "voice_structure" => {
+            let id = arg(&a, "id")?;
+            let writer = spaces::writer(v)?;
+            if !e.installed(&writer) {
+                return Err("Installe un modèle de rédaction dans Modèles locaux.".into());
+            }
+            let kind: String = v.db.query_row("SELECT kind FROM items WHERE id=?1", [id], |r| r.get(0))?;
+            let text = if kind == "audio" {
+                voice::transcript(&v.db, id)?
+            } else {
+                let mut q = v.db.prepare("SELECT text FROM chunks WHERE item=?1 ORDER BY ord")?;
+                let parts: Vec<String> = q.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                parts.join("\n\n")
+            };
+            if text.trim().is_empty() {
+                return Err("Aucun texte à structurer.".into());
+            }
+            e.structure_transcript(&text, &writer)?
+        }
         "entity_page" => entities::page(v, scope, arg(&a, "id")?)?,
         "entity_suggestions" => entities::suggestions(v, scope, a["limit"].as_u64().unwrap_or(60).min(200) as usize)?,
         "entity_suggest_decide" => entities::decide(v, scope, &a)?,

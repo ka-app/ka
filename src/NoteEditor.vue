@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { Sparkles } from "@lucide/vue";
 import { call, type Doc } from "./api";
 import { t, errorText } from "./i18n";
+import StructurePanel from "./StructurePanel.vue";
 const props = defineProps<{ doc: Doc; session: string; cid?: number; literal?: string }>();
 const emit = defineEmits<{
   changed: [Doc];
   citation: [string, number];
   export: [];
 }>();
+const structure = ref<InstanceType<typeof StructurePanel>>();
 const editing = ref(false),
   title = ref(""),
   body = ref(""),
@@ -76,10 +79,18 @@ function jump(token: string) {
     <template v-else
       ><div class="note-actions">
         <button class="control" @click="begin">{{ t("note.edit") }}</button
+        ><button
+          v-if="doc.body?.trim()"
+          class="control"
+          :disabled="busy || structure?.running"
+          @click="structure?.run()"
+        >
+          <Sparkles :size="14" aria-hidden="true" />{{ structure?.running ? t("voice.structuring") : t("voice.structureAI") }}</button
         ><button class="control" @click="emit('export')">
           {{ t("note.exportMarkdown") }}
         </button>
       </div>
+      <StructurePanel ref="structure" :doc="doc" :session="session" kind="note" @changed="emit('changed', $event)" />
       <div v-if="cid" class="passages">
         <p class="quoted">
           <mark v-if="literal">{{ literal }}</mark>

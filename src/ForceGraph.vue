@@ -18,7 +18,7 @@ import {
   type SimulationNodeDatum,
 } from "d3-force";
 import { Focus, Pause, Play, Shuffle, ZoomIn, ZoomOut } from "@lucide/vue";
-import { kindColor, verb, type GraphEdge, type GraphNode } from "./relations";
+import { FORMER_RELATIONS, GROUP_RELATIONS, kindColor, verb, type GraphEdge, type GraphNode } from "./relations";
 import { light } from "./theme";
 import { t } from "./i18n";
 import { between, centerOn, DASH_LIMIT, declutter, fitView, hit, labelled, neighbourhood, radiusOf, zoomAt, type Box, type View } from "./forceGraph";
@@ -118,8 +118,13 @@ function build() {
     .force(
       "link",
       forceLink<Point, Link>(links)
-        .distance((l) => (l.kind === "together" ? 90 : l.kind === "mentions" ? 60 : 70) + (l.source.r + l.target.r))
-        .strength((l) => (l.kind === "together" || l.kind === "mentions" ? 0.08 : 0.35)),
+        .distance((l) => {
+          const base = l.kind === "together" ? 95 : l.kind === "mentions" ? 60 : GROUP_RELATIONS.has(l.kind) ? 54 : 74;
+          return base + (l.source.r + l.target.r);
+        })
+        .strength((l) =>
+          l.kind === "together" || l.kind === "mentions" ? 0.08 : GROUP_RELATIONS.has(l.kind) ? 0.55 : 0.35,
+        ),
     )
     .force("repel", forceManyBody<Point>().strength((p) => -60 - 18 * p.r).distanceMax(crowd > 600 ? 300 : 600).theta(0.95))
     .force("collision", forceCollide<Point>((p) => p.r + 4).iterations(1))
@@ -183,6 +188,43 @@ function draw() {
 
   // Liens : pointillés pour « cités ensemble », corail pour ce qui attend un oui, plein pour le confirmé.
   const px = 1 / view.k;
+  // Halos discrets autour des groupes (organisations / projets) qui regroupent au moins 2 membres.
+  const clusters = new Map<Point, Point[]>();
+  for (const e of links) {
+    if (!GROUP_RELATIONS.has(e.kind)) continue;
+    const group = e.target.kind === "ORG" || e.target.kind === "PROJECT" ? e.target : e.source.kind === "ORG" || e.source.kind === "PROJECT" ? e.source : undefined;
+    const member = group === e.target ? e.source : e.target;
+    if (!group || member.kind === "DOC") continue;
+    let list = clusters.get(group);
+    if (!list) clusters.set(group, (list = []));
+    if (!list.includes(member)) list.push(member);
+  }
+  for (const [group, members] of clusters) {
+    if (members.length < 2) continue;
+    let cx = group.x, cy = group.y;
+    for (const m of members) { cx += m.x; cy += m.y; }
+    cx /= members.length + 1;
+    cy /= members.length + 1;
+    let radius = Math.hypot(group.x - cx, group.y - cy) + group.r + 18;
+    for (const m of members) {
+      radius = Math.max(radius, Math.hypot(m.x - cx, m.y - cy) + m.r + 18);
+    }
+    if (radius > 420) continue;
+    const color = colorOf(group.kind);
+    const dimmed = !!lit && !lit.has(group.id) && !members.some((m) => lit.has(m.id));
+    c.save();
+    c.beginPath();
+    c.arc(cx, cy, radius, 0, Math.PI * 2);
+    c.fillStyle = color;
+    c.globalAlpha = dimmed ? 0.025 : 0.075;
+    c.fill();
+    c.strokeStyle = color;
+    c.globalAlpha = dimmed ? 0.06 : 0.22;
+    c.lineWidth = 1.2 * px;
+    c.setLineDash([5 * px, 4 * px]);
+    c.stroke();
+    c.restore();
+  }
   // Les liens sont regroupés par style : un seul tracé par groupe, même avec des milliers de liens.
   const about = hovered.value?.id || chosen;
   const buckets = new Map<string, { alpha: number; color: string; width: number; dash: number[]; on: boolean; segs: Link[] }>();
@@ -191,18 +233,19 @@ function draw() {
   for (const e of seen) {
     const on = !!about && (e.source.id === about || e.target.id === about);
     const weak = e.kind === "together" || e.kind === "mentions";
+    const former = FORMER_RELATIONS.has(e.kind);
     const proposed = e.status === "proposé";
-    const key = `${on}|${weak}|${proposed}|${e.kind === "together"}`;
+    const key = `${on}|${weak}|${former}|${proposed}|${e.kind === "together"}`;
     let bucket = buckets.get(key);
     if (!bucket)
       buckets.set(
         key,
         (bucket = {
           on,
-          alpha: lit && !on ? 0.12 : weak ? 0.7 : 0.9,
-          color: on ? ink.lit : proposed ? ink.warm : weak ? ink.weak : ink.line,
-          width: (on ? 1.8 : weak ? 0.9 : 1.3) * px,
-          dash: !dashes && !on ? [] : e.kind === "together" ? [4 * px, 4 * px] : proposed ? [7 * px, 3 * px] : [],
+          alpha: lit && !on ? 0.12 : former ? 0.55 : weak ? 0.7 : 0.9,
+          color: on ? ink.lit : former ? ink.muted : proposed ? ink.warm : weak ? ink.weak : ink.line,
+          width: (on ? 1.8 : weak || former ? 0.95 : 1.35) * px,
+          dash: !dashes && !on ? [] : e.kind === "together" ? [4 * px, 4 * px] : former ? [6 * px, 4 * px] : proposed ? [7 * px, 3 * px] : [],
           segs: [],
         }),
       );

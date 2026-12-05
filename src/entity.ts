@@ -52,7 +52,7 @@ export type PathStep = { source: string; target: string; kind: string; status: s
 export type Path = { found: boolean; nodes?: EntityNode[]; steps: PathStep[] };
 
 /** Les relations qu'on peut choisir en acceptant un rapprochement. */
-export const LINK_CHOICES = ["lié à", "works", "collaborates", "contributes", "uses", "based", "client", "partenaire", "fournisseur", "responsable"];
+export const LINK_CHOICES = ["lié à", "member_of", "part_of", "pilote", "responsable", "reporte à", "works", "collaborates", "contributes", "uses", "based", "ancien", "remplace", "client", "partenaire", "fournisseur", "directeur"];
 
 const at = (day: string) => new Date(day + "T12:00:00");
 // `lang` est l'étiquette BCP 47 de l'interface (fr-FR par défaut, en-US en anglais).

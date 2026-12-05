@@ -11,9 +11,12 @@ export const entityLabels = computed<Record<string, string>>(() =>
 export function entityText(text: string, entities: Entity[], manual: Entity[]) {
   const key = (s: string) =>
     s.normalize("NFC").toLocaleLowerCase().trim().replace(/\s+/g, " ");
+  const ignored = new Set(
+    manual.filter((e) => e.label === "NONE").map((e) => key(e.name)),
+  );
   const labels = new Map(
     [...entities, ...manual]
-      .filter((e) => e.name.trim())
+      .filter((e) => e.name.trim() && e.label !== "NONE" && !ignored.has(key(e.name)))
       .map((e) => [key(e.name), e]),
   );
   const parts: { text: string; entity?: Entity }[] = [];

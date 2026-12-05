@@ -4,6 +4,7 @@
 import { computed, ref, watch } from "vue";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   Check,
   FileText,
@@ -21,7 +22,7 @@ import RenameEntity from "./RenameEntity.vue";
 import ThinkingIndicator from "./ThinkingIndicator.vue";
 import FluidSelect from "./FluidSelect.vue";
 import { call, clock } from "./api";
-import { kindColor, verb, type GraphNode } from "./relations";
+import { kindColor, QUICK_RELATIONS, verb, type GraphNode } from "./relations";
 import { t, intlLocale, errorText, serverText } from "./i18n";
 import {
   byMonth,
@@ -64,6 +65,16 @@ const page = ref<EntityPage>(),
   last = ref<{ label: string; undo: () => Promise<unknown> }>(),
   pathTo = ref(""),
   path = ref<Path>(),
+  linkKind = ref("responsable"),
+  linkTarget = ref(""),
+  linkReverse = ref(false),
+  bulkMembers = ref(""),
+  bulkLeads = ref(""),
+  bulkParent = ref(""),
+  bulkProjects = ref(""),
+  quickManager = ref(""),
+  quickTeam = ref(""),
+  quickLead = ref(""),
   shownDocs = ref(8),
   shownTogether = ref(6);
 let version = 0;
@@ -129,6 +140,54 @@ const review = (r: Relation, state: string) =>
     label: `${t(state === "confirmé" ? "graph.confirmed" : "graph.rejected")} : ${label(r.source)} ${verb(r.kind)} ${label(r.target)}`,
     undo: () => api("link_review", { source: r.source, target: r.target, kind: r.kind, state: "proposé" }),
   });
+async function addEntityLink() {
+  const kind = linkKind.value.trim();
+  if (!page.value || !linkTarget.value || !kind) return;
+  const source = linkReverse.value ? linkTarget.value : page.value.node.id;
+  const target = linkReverse.value ? page.value.node.id : linkTarget.value;
+  await act(() => api("link_review", { source, target, kind, state: "ajouté" }), {
+    label: `${t("review.linked")} : ${label(source)} ${verb(kind)} ${label(target)}`,
+    undo: () => api("link_review", { source, target, kind, state: "proposé" }),
+  });
+  linkTarget.value = "";
+  linkReverse.value = false;
+}
+const renamableOthers = computed(() =>
+  [...new Set(props.others.filter((n) => renamable.includes(n.kind) && n.id !== page.value?.node.id).map((n) => n.label))]
+    .sort((a, b) => a.localeCompare(b, intlLocale.value)),
+);
+const isGroupNode = computed(() => ["ORG", "PROJECT"].includes(page.value?.node.kind ?? ""));
+const isPersonNode = computed(() => ["PER", "NAME"].includes(page.value?.node.kind ?? ""));
+const orgChoices = computed(() =>
+  props.others.filter((n) => ["ORG", "PROJECT"].includes(n.kind) && n.id !== props.id).sort((a, b) => a.label.localeCompare(b.label, intlLocale.value)),
+);
+const personChoices = computed(() =>
+  props.others.filter((n) => ["PER", "NAME"].includes(n.kind) && n.id !== props.id).sort((a, b) => a.label.localeCompare(b.label, intlLocale.value)),
+);
+const splitNames = (raw: string) =>
+  raw
+    .split(/[\n,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+async function addBulk(raw: string, relation: string, defaultKind: string, reverse: boolean, clear: () => void) {
+  const namesList = splitNames(raw);
+  if (!page.value || !namesList.length) return;
+  await act(() =>
+    api("graph_bulk_link", {
+      anchorId: page.value!.node.id,
+      kind: relation,
+      reverse,
+      defaultKind,
+      items: namesList.map((name) => ({ name, kind: defaultKind })),
+    }),
+  );
+  clear();
+}
+async function addSingleQuick(targetId: string, relation: string, clear: () => void) {
+  if (!page.value || !targetId) return;
+  await act(() => api("link_review", { source: page.value!.node.id, target: targetId, kind: relation, state: "ajouté" }));
+  clear();
+}
 const keyOf = (s: Suggestion) => s.source + "|" + s.target;
 const kindFor = (s: Suggestion) => chosenKind.value[keyOf(s)] ?? s.kind;
 function accept(s: Suggestion) {
@@ -193,7 +252,7 @@ const map = computed(() => page.value?.neighbors ?? { nodes: [], edges: [] });
               :space="space"
               :name="page.node.label"
               :kind="page.node.kind"
-              :others="others.filter((n) => n.kind === page!.node.kind && n.id !== page!.node.id).map((n) => n.label)"
+              :others="renamableOthers"
               @renamed="(name) => emit('renamed', name)"
             />
           </details>
@@ -310,14 +369,125 @@ const map = computed(() => page.value?.neighbors ?? { nodes: [], edges: [] });
             <template v-if="groups.together.length">
               <h3>{{ t("entityPage.together") }}</h3>
               <div class="chips">
-                <button v-for="r in groups.together.slice(0, shownTogether)" :key="r.other.id" class="chip" @click="emit('open', r.other.id)">
-                  <i :style="{ background: kindColor(r.other.kind) }" />{{ r.other.label }}<small>{{ r.count }}</small>
-                </button>
+                <span v-for="r in groups.together.slice(0, shownTogether)" :key="r.other.id" class="chip-wrap">
+                  <button class="chip" @click="emit('open', r.other.id)">
+                    <i :style="{ background: kindColor(r.other.kind) }" />{{ r.other.label }}<small>{{ r.count }}</small>
+                  </button>
+                  <button
+                    class="chip-unlink"
+                    :disabled="saving"
+                    :title="t('graphPage.unlink')"
+                    :aria-label="`${t('graphPage.unlink')} ${r.other.label}`"
+                    @click="review(r, 'rejeté')"
+                  >
+                    <X :size="11" aria-hidden="true" />
+                  </button>
+                </span>
                 <button v-if="groups.together.length > shownTogether" class="chip more" @click="shownTogether += 12">
                   +{{ groups.together.length - shownTogether }}
                 </button>
               </div>
             </template>
+            <form v-if="isGroupNode" class="bulk-team" @submit.prevent>
+              <h3>{{ t("graphPage.bulkTeamTitle") }}</h3>
+              <div class="bulk-row">
+                <input v-model="bulkMembers" :placeholder="t('graphPage.bulkAddMembers')" @keydown.enter.prevent="addBulk(bulkMembers, 'member_of', 'PER', true, () => (bulkMembers = ''))" />
+                <button type="button" class="control" :disabled="saving || !bulkMembers.trim()" @click="addBulk(bulkMembers, 'member_of', 'PER', true, () => (bulkMembers = ''))">
+                  {{ t("graphPage.bulkAddBtn") }}
+                </button>
+              </div>
+              <div class="bulk-row">
+                <input v-model="bulkLeads" :placeholder="t('graphPage.bulkAddLeads')" @keydown.enter.prevent="addBulk(bulkLeads, 'pilote', 'PER', true, () => (bulkLeads = ''))" />
+                <button type="button" class="control" :disabled="saving || !bulkLeads.trim()" @click="addBulk(bulkLeads, 'pilote', 'PER', true, () => (bulkLeads = ''))">
+                  {{ t("tasks.add") }}
+                </button>
+              </div>
+              <div class="bulk-row">
+                <input v-model="bulkParent" list="ep-orgs" :placeholder="t('graphPage.bulkAddParent')" @keydown.enter.prevent="addBulk(bulkParent, 'part_of', 'ORG', false, () => (bulkParent = ''))" />
+                <datalist id="ep-orgs"><option v-for="o in orgChoices" :key="o.id" :value="o.label" /></datalist>
+                <button type="button" class="control" :disabled="saving || !bulkParent.trim()" @click="addBulk(bulkParent, 'part_of', 'ORG', false, () => (bulkParent = ''))">
+                  {{ t("tasks.add") }}
+                </button>
+              </div>
+              <div class="bulk-row">
+                <input v-model="bulkProjects" :placeholder="t('graphPage.bulkAddProjects')" @keydown.enter.prevent="addBulk(bulkProjects, 'part_of', 'PROJECT', true, () => (bulkProjects = ''))" />
+                <button type="button" class="control" :disabled="saving || !bulkProjects.trim()" @click="addBulk(bulkProjects, 'part_of', 'PROJECT', true, () => (bulkProjects = ''))">
+                  {{ t("tasks.add") }}
+                </button>
+              </div>
+            </form>
+            <div v-else-if="isPersonNode" class="bulk-team">
+              <h3>{{ t("graphPage.bulkTeamTitle") }}</h3>
+              <div class="bulk-row">
+                <FluidSelect
+                  v-model="quickManager"
+                  full
+                  :placeholder="t('graphPage.bulkQuickManager')"
+                  :aria-label="t('graphPage.bulkQuickManager')"
+                  :options="personChoices.slice(0, 300).map((n) => ({ value: n.id, label: n.label }))"
+                />
+                <button type="button" class="control" :disabled="saving || !quickManager" @click="addSingleQuick(quickManager, 'reporte à', () => (quickManager = ''))">
+                  {{ t("tasks.add") }}
+                </button>
+              </div>
+              <div class="bulk-row">
+                <FluidSelect
+                  v-model="quickTeam"
+                  full
+                  :placeholder="t('graphPage.bulkQuickTeam')"
+                  :aria-label="t('graphPage.bulkQuickTeam')"
+                  :options="orgChoices.slice(0, 300).map((n) => ({ value: n.id, label: n.label }))"
+                />
+                <button type="button" class="control" :disabled="saving || !quickTeam" @click="addSingleQuick(quickTeam, 'member_of', () => (quickTeam = ''))">
+                  {{ t("tasks.add") }}
+                </button>
+              </div>
+              <div class="bulk-row">
+                <FluidSelect
+                  v-model="quickLead"
+                  full
+                  :placeholder="t('graphPage.bulkQuickLead')"
+                  :aria-label="t('graphPage.bulkQuickLead')"
+                  :options="pathChoices.slice(0, 300).map((n) => ({ value: n.id, label: n.label + ' · ' + kindOf(n.kind)[0] }))"
+                />
+                <button type="button" class="control" :disabled="saving || !quickLead" @click="addSingleQuick(quickLead, 'responsable', () => (quickLead = ''))">
+                  {{ t("tasks.add") }}
+                </button>
+              </div>
+            </div>
+            <form class="entity-link-form" @submit.prevent="addEntityLink">
+              <div class="entity-link-head">
+                <h3>{{ t("graphPage.createLink") }}</h3>
+                <button type="button" class="swap-btn" :title="t('graphPage.swapDirection')" @click="linkReverse = !linkReverse">
+                  <ArrowLeftRight :size="12" aria-hidden="true" />{{ t("graphPage.swapShort") }}
+                </button>
+              </div>
+              <p class="link-preview">
+                <strong>{{ linkReverse ? (linkTarget ? label(linkTarget) : "…") : page.node.label }}</strong>
+                <span>{{ verb(linkKind) }}</span>
+                <strong>{{ linkReverse ? page.node.label : (linkTarget ? label(linkTarget) : "…") }}</strong>
+              </p>
+              <div class="quick-relations">
+                <button
+                  v-for="rel in QUICK_RELATIONS"
+                  :key="rel"
+                  type="button"
+                  class="quick-rel"
+                  :class="{ on: linkKind === rel }"
+                  @click="linkKind = rel"
+                >
+                  {{ verb(rel) }}
+                </button>
+              </div>
+              <FluidSelect
+                v-model="linkTarget"
+                full
+                :placeholder="t('graphPage.toEllipsis')"
+                :aria-label="t('graphPage.to')"
+                :options="pathChoices.slice(0, 400).map((n) => ({ value: n.id, label: n.label + ' · ' + kindOf(n.kind)[0] }))"
+              />
+              <button class="control" :disabled="saving || !linkTarget">{{ t("tasks.add") }}</button>
+            </form>
           </section>
 
           <section aria-labelledby="ideas">
@@ -426,10 +596,28 @@ mark { background: light-dark(#fff1c2, #4a3d14); color: inherit; border-radius: 
 .link-actions button:disabled { opacity: .45; }
 .proof { display: inline-flex; gap: .2rem; align-items: center; color: var(--muted); font-size: .76rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.chip-wrap { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.chip-wrap .chip { border: 0; border-radius: 0; padding-right: .35rem; }
+.chip-unlink { display: inline-flex; align-items: center; justify-content: center; padding: .2rem .4rem .2rem .2rem; color: var(--muted); }
+.chip-unlink:hover { color: inherit; background: var(--hover, light-dark(#efeff1, #222)); }
 .chip { display: inline-flex; gap: .35rem; align-items: center; padding: .25rem .55rem; border: 1px solid var(--line); border-radius: 999px; font-size: .78rem; }
 .chip i { width: 7px; height: 7px; border-radius: 50%; }
 .chip small { color: var(--muted); font-size: .7rem; }
 .chip:hover { background: var(--hover, light-dark(#efeff1, #222)); }
+.entity-link-form { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); display: grid; gap: .45rem; }
+.bulk-team { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); display: grid; gap: .45rem; }
+.bulk-team h3 { margin: 0 0 .2rem; }
+.bulk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; align-items: center; }
+.bulk-row input { width: 100%; min-width: 0; background: light-dark(#ffffff, #121212); border: 1px solid var(--line); border-radius: 7px; padding: .4rem .55rem; color: inherit; font: inherit; font-size: .8rem; }
+.entity-link-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.entity-link-head h3 { margin: 0; }
+.swap-btn { display: inline-flex; align-items: center; gap: .25rem; font-size: .72rem; color: var(--muted); padding: .18rem .4rem; border: 1px solid var(--line); border-radius: 7px; }
+.swap-btn:hover { color: inherit; }
+.link-preview { margin: 0; font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.link-preview strong { color: inherit; font-weight: 540; }
+.quick-relations { display: flex; flex-wrap: wrap; gap: .3rem; }
+.quick-rel { padding: .2rem .48rem; border: 1px solid var(--line); border-radius: 999px; font-size: .74rem; color: var(--muted); }
+.quick-rel:hover, .quick-rel.on { background: light-dark(#efeff1, #282828); border-color: light-dark(#9a9aa2, #6f6f6f); color: inherit; }
 .idea { border-top: 1px solid var(--line); padding: .6rem 0; }
 .idea:first-of-type { border-top: 0; }
 .idea p { margin: 0 0 .2rem; display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; font-size: .88rem; }
